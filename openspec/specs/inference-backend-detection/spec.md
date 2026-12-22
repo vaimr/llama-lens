@@ -7,7 +7,7 @@ Defines how the dashboard determines which inference backend (llama.cpp or basal
 ## Requirements
 
 ### Requirement: Configurable backend type per host
-The system SHALL accept an optional `backend` setting with values `auto`, `llamacpp`, or `basalt` in each host's inference-server config section, defaulting to `auto`. Configuration files that omit the setting SHALL load successfully and behave as before.
+The system SHALL accept an optional `backend` setting with values `auto`, `llamacpp`, or `basalt` in each host's inference-server config section, defaulting to `auto`. Configuration files that omit the setting SHALL load successfully and behave as before. A host MAY instead declare a dedicated `basalt:` config section: a normalized alias of the inference-server section with the same fields and `backend` fixed to `basalt`. The `llama:` and `basalt:` sections SHALL be mutually exclusive.
 
 #### Scenario: Explicit backend configured
 - **WHEN** a host's config sets `backend: basalt`
@@ -16,6 +16,14 @@ The system SHALL accept an optional `backend` setting with values `auto`, `llama
 #### Scenario: Legacy config loads unchanged
 - **WHEN** a hosts.yaml without a `backend` key is loaded
 - **THEN** the config loads successfully and the host uses auto-detection
+
+#### Scenario: Basalt config section selects basalt poller
+- **WHEN** a host defines a `basalt:` config section
+- **THEN** the host is polled with the basalt poller without a detection probe and the result is definitive
+
+#### Scenario: Conflicting llama and basalt sections
+- **WHEN** a host defines both `llama:` and `basalt:` sections
+- **THEN** the configuration is rejected as an error
 
 ### Requirement: Auto-detection via /health service field
 When `backend` is `auto`, the system SHALL probe `/health` and classify a definitive 2xx JSON response containing `"service": "basalt"` as basalt; any other definitive response SHALL be classified as llama.cpp. Definitive results SHALL be cached for the poller lifetime. A failed probe (connection error, non-2xx, non-JSON) SHALL NOT be cached: the interim llama.cpp poller SHALL keep running and `/health` SHALL be re-probed every `llama.slow_interval` seconds until a definitive answer.

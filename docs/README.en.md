@@ -160,6 +160,7 @@ cp config/hosts.example.yaml config/hosts.yaml
 | `llama.interval` | no | Poll interval for /slots (seconds), default 1.0 |
 | `llama.slow_interval` | no | Poll interval for /props + /v1/models (seconds), default 30.0 |
 | `llama.timeout` | no | Per-request timeout (seconds), default 3.0 |
+| `basalt.*` | choose one | Dedicated basalt-server section, a normalized alias of `llama:`: same fields, backend fixed to basalt, no /health probe needed; mutually exclusive with `llama:`; `llama.backend` remains the explicit/legacy override |
 | `ssh.host` / `ssh.port` / `ssh.user` | yes | SSH connection info |
 | `ssh.password` | choose one | Password; supports `${ENV_VAR}` references into `.env` |
 | `ssh.key_path` | choose one | Key file path (alternative to password; `~` expansion supported) |

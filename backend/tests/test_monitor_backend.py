@@ -22,7 +22,7 @@ import asyncio
 import pytest
 
 from backend.config import (GlobalConfig, HostConfig, LlamaCfg, LogCfg,
-                            SshCfg)
+                            SshCfg, load_config)
 from backend.monitor import HostMonitor
 from backend.pollers.basalt_api import BasaltPoller
 from backend.pollers.llama_api import LlamaPoller
@@ -413,3 +413,40 @@ def test_auto_unresolved_backend_type_is_none(monkeypatch):
     m = _monitor(backend="auto")
     assert m._backend_type is None
     assert isinstance(m.llama, LlamaPoller)  # поллер по умолчанию до детекции
+
+
+# ---------------------------------------------------------------------------
+# D1: секция basalt: в hosts.yaml — детерминированный выбор без зонда
+# ---------------------------------------------------------------------------
+def test_basalt_config_section_selects_poller_without_probe(tmp_path,
+                                                            monkeypatch):
+    """hosts.yaml с секцией basalt: → _backend_type == "basalt" сразу после
+    __init__; detect_backend_type НЕ вызывается; поллер — BasaltPoller."""
+    hosts_file = tmp_path / "hosts.yaml"
+    hosts_file.write_text(
+        "hosts:\n"
+        "  - id: b1\n"
+        "    name: B1\n"
+        "    basalt:\n"
+        "      host: 127.0.0.1\n"
+        "      port: 8080\n"
+        "    ssh:\n"
+        "      host: 127.0.0.1\n"
+        "      password: secret\n",
+        encoding="utf-8",
+    )
+    host_cfg = load_config(str(tmp_path), hosts_file=str(hosts_file)).hosts[0]
+    assert host_cfg.llama.backend == "basalt"
+
+    calls = []
+
+    def _boom(cfg_):
+        calls.append(cfg_)
+        raise AssertionError("detect_backend_type не должен вызываться")
+
+    monkeypatch.setattr("backend.monitor.detect_backend_type", _boom)
+    m = HostMonitor(host_cfg, GlobalConfig())
+    assert m._backend_type == "basalt"
+    assert isinstance(m.llama, BasaltPoller)
+    asyncio.run(m._resolve_backend())  # идемпотентно: кэш, без зонда
+    assert calls == []

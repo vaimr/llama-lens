@@ -158,11 +158,21 @@ def _norm_path(p) -> str:
     return s.strip("/")
 
 
-def _build_llama(d: dict) -> LlamaCfg:
+def _build_llama(d: dict, force_backend: Optional[str] = None) -> LlamaCfg:
+    """从 llama:/basalt: 区块构建 LlamaCfg。
+
+    force_backend="basalt"（basalt: 区块）：不支持 backend 字段，
+    后端类型由区块名确定。
+    """
     d = d or {}
-    backend = str(d.get("backend", "auto")).lower()
-    if backend not in ("auto", "llamacpp", "basalt"):
-        raise ValueError("llama.backend 仅支持 auto | llamacpp | basalt，当前: %s" % backend)
+    if force_backend is not None:
+        if "backend" in d:
+            raise ValueError("basalt 区块不支持 backend 字段：后端类型由区块名 basalt 确定")
+        backend = force_backend
+    else:
+        backend = str(d.get("backend", "auto")).lower()
+        if backend not in ("auto", "llamacpp", "basalt"):
+            raise ValueError("llama.backend 仅支持 auto | llamacpp | basalt，当前: %s" % backend)
     return LlamaCfg(
         host=d.get("host", ""),
         port=int(d.get("port", 8080)),
@@ -210,6 +220,21 @@ def _build_host(d: dict, global_t: dict) -> HostConfig:
     host_id = d.get("id")
     if not host_id:
         raise ValueError("hosts 条目缺少 id 字段")
+    # 推理服务器区块：llama: 与 basalt: 互斥；basalt: 是 llama: 的规范化别名
+    # （同一 LlamaCfg，backend 强制为 basalt）。值为 None（如 llama: null）
+    # 视为区块不存在。
+    llama_raw = d.get("llama")
+    basalt_raw = d.get("basalt")
+    if llama_raw is not None and basalt_raw is not None:
+        raise ValueError("hosts 条目 %s: llama: 与 basalt: 不能同时配置，请只保留一个" % host_id)
+    if basalt_raw is not None:
+        if not isinstance(basalt_raw, dict):
+            raise ValueError("hosts 条目 %s: basalt: 必须是映射（键值对）" % host_id)
+        llama_cfg = _build_llama(basalt_raw, force_backend="basalt")
+    else:
+        if llama_raw is not None and not isinstance(llama_raw, dict):
+            raise ValueError("hosts 条目 %s: llama: 必须是映射（键值对）" % host_id)
+        llama_cfg = _build_llama(llama_raw)
     proc = d.get("process")
     if isinstance(proc, dict):
         process_name = proc.get("name", "llama-server")
@@ -218,7 +243,7 @@ def _build_host(d: dict, global_t: dict) -> HostConfig:
     return HostConfig(
         id=str(host_id),
         name=d.get("name", host_id),
-        llama=_build_llama(d.get("llama")),
+        llama=llama_cfg,
         ssh=_build_ssh(d.get("ssh")),
         process_name=process_name,
         log=_build_log(d.get("log")),

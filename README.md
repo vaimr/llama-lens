@@ -167,6 +167,7 @@ cp config/hosts.example.yaml config/hosts.yaml
 | `llama.interval` | 否 | /health + /slots 轮询间隔（秒），默认 1.0 |
 | `llama.slow_interval` | 否 | /props + /v1/models 轮询间隔（秒），默认 30.0 |
 | `llama.timeout` | 否 | 单次请求超时（秒），默认 3.0 |
+| `basalt.*` | 二选一 | basalt 服务器专用区块，`llama:` 的规范化别名：字段相同，backend 固定为 basalt，无需 /health 探测；与 `llama:` 互斥，不能同时配置；`llama.backend` 仍保留为显式/旧式覆盖 |
 | `ssh.host` / `ssh.port` / `ssh.user` | 是 | SSH 连接信息 |
 | `ssh.password` | 二选一 | 密码，支持 `${ENV_VAR}` 引用 .env 中的变量 |
 | `ssh.key_path` | 二选一 | 密钥文件路径（与 password 二选一，支持 `~` 展开） |
