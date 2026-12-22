@@ -11,6 +11,8 @@ import os
 import time
 from typing import Any, Dict, List, Optional
 
+import httpx
+
 from .alerts import evaluate_alerts
 from .config import AppConfig, GlobalConfig, HostConfig
 from .events import EventDetector
@@ -18,6 +20,7 @@ from .diff import DiffEngine
 from .llama_flags import parse_cmdline
 from .store import RingBuffer, downsample
 from .stats import HostStats, StatsStore, aggregate
+from .pollers.basalt_api import BasaltPoller
 from .pollers.llama_api import LlamaPoller
 from .pollers.log_poller import LogPoller
 from .pollers.ssh_conn import SshConnection
@@ -30,6 +33,36 @@ HOST_SERIES = ("cpu", "mem_used", "mem_buff_cache", "swap_used",
 GPU_PREFIXES = ("gpu_util_", "gpu_mem_", "gpu_temp_", "gpu_power_")
 
 
+async def detect_backend_type(cfg: HostConfig) -> str:
+    """Одноразовый зонд GET {prefix}/health → тип бекенда (design D1).
+
+    JSON с "service": "basalt" → basalt; любой другой успешный ответ → llamacpp;
+    сбой зонда (ошибка соединения / non-2xx / не-JSON) → откат на llamacpp.
+    Правило офлайна поллера (FAIL_OFFLINE последовательных сбоев) при этом
+    применяется как обычно — зонд на него не влияет.
+    """
+    raw_path = cfg.llama.path
+    prefix = "/" + raw_path if raw_path else ""
+    h = cfg.llama.host
+    if ":" in h and not h.startswith("["):  # IPv6-литерал требует скобок
+        h = "[%s]" % h
+    base = "http://%s:%d" % (h, cfg.llama.port)
+    client = httpx.AsyncClient(base_url=base, timeout=cfg.llama.timeout)
+    try:
+        resp = await client.get(prefix + "/health")
+        resp.raise_for_status()
+        data = resp.json()
+    except Exception as e:
+        log.warning("[%s] зонд /health не удался (%s) → откат на llamacpp",
+                    cfg.id, e)
+        return "llamacpp"
+    finally:
+        await client.aclose()
+    if isinstance(data, dict) and data.get("service") == "basalt":
+        return "basalt"
+    return "llamacpp"
+
+
 class HostMonitor:
     def __init__(self, cfg: HostConfig, global_cfg: GlobalConfig):
         self.cfg = cfg
@@ -40,7 +73,13 @@ class HostMonitor:
         self.ring_host = RingBuffer(global_cfg.host_points)
         self.ssh = SshConnection(cfg.ssh, self.events, cfg.id)
         self.stats = HostStats(cfg.id)
-        self.llama = LlamaPoller(cfg, self.events, self.stats)
+        # Тип бекенда (design D1): явная конфигурация резолвится сразу;
+        # "auto" резолвится одноразовым зондом /health в start(), результат кэшируется.
+        self._backend_type: Optional[str] = None
+        if cfg.llama.backend in ("llamacpp", "basalt"):
+            self._backend_type = cfg.llama.backend
+        self.events.backend_type = self._backend_type
+        self.llama = self._make_poller()
         self.ssh_poller = SshPoller(cfg, self.ssh, self.diff, self.ring_host, self.events)
         self.log_poller = LogPoller(cfg, self.ssh, self.events, self.ring_llama)
         self._tasks: List[asyncio.Task] = []
@@ -49,9 +88,34 @@ class HostMonitor:
         self._last_cmdline: Optional[str] = None
         self._flags: Dict[str, Any] = {}
 
+    def _make_poller(self):
+        """Поллер API по резолвнутому типу бекенда (design D2).
+
+        BasaltPoller получает ring_llama: он сам пушит ctx_used + mtp_acceptance
+        (design D4); tick-loop для basalt пропускает свой ctx-пуш, чтобы не дублировать.
+        """
+        if self._backend_type == "basalt":
+            return BasaltPoller(self.cfg, self.events, self.stats, self.ring_llama)
+        return LlamaPoller(self.cfg, self.events, self.stats)
+
+    async def _resolve_backend(self) -> None:
+        """Резолв типа бекенда + выбор поллера (design D1).
+
+        Явная конфигурация (llamacpp/basalt) — без зонда. auto — одноразовый
+        зонд GET /health; результат кэшируется на время жизни поллера
+        (повторного зонда нет).
+        """
+        if self._backend_type is not None:
+            return  # кэш: явная конфигурация или предыдущая детекция
+        self._backend_type = await detect_backend_type(self.cfg)
+        self.events.backend_type = self._backend_type
+        self.llama = self._make_poller()
+        log.info("[%s] тип бекенда: %s", self.cfg.id, self._backend_type)
+
     # ------------------------------------------------------------------
     async def start(self) -> None:
         log.info("[%s] HostMonitor 启动", self.cfg.id)
+        await self._resolve_backend()
         self._tasks = [
             asyncio.create_task(self.llama.start()),
             asyncio.create_task(self.ssh_poller.start()),
@@ -76,19 +140,24 @@ class HostMonitor:
         while not self._stopped:
             await asyncio.sleep(interval)
             try:
-                now = time.time()
-                gen, prompt = self._speeds()
-                # 离线时写 None（未知）而非 0，历史曲线出现断点而不是假零线
-                online = bool(self.llama.state.get("online"))
-                self.ring_llama.push("gen_speed", now, gen if online else None)
-                self.ring_llama.push("prompt_speed", now, prompt if online else None)
-                self._snapshot = self._build_snapshot(gen, prompt)
-                # 上下文占用 1s 采样（API 实时值优先、日志兜底，取自合并后快照）；
-                # 任务结束点由 LogPoller 另行写入（权威值），离线写 None 形成断点
-                ctx_used = (self._snapshot["llama"]["log"].get("context") or {}).get("used")
-                self.ring_llama.push("ctx_used", now, ctx_used if online else None)
+                self._tick_once(time.time())
             except Exception:
                 log.exception("[%s] tick 失败", self.cfg.id)
+
+    def _tick_once(self, now: float) -> None:
+        gen, prompt = self._speeds()
+        # 离线时写 None（未知）而非 0，历史曲线出现断点而不是假零线
+        online = bool(self.llama.state.get("online"))
+        self.ring_llama.push("gen_speed", now, gen if online else None)
+        self.ring_llama.push("prompt_speed", now, prompt if online else None)
+        self._snapshot = self._build_snapshot(gen, prompt)
+        # basalt online: ctx_used пушит сам poller (design D4), tick пропускает,
+        # чтобы не дублировать точку за цикл; offline — пишем None (разрыв);
+        # llamacpp пушит как прежде (API 实时值优先、日志兜底)
+        if self._backend_type == "basalt" and online:
+            return
+        ctx_used = (self._snapshot["llama"]["log"].get("context") or {}).get("used")
+        self.ring_llama.push("ctx_used", now, ctx_used if online else None)
 
     def _speeds(self):
         """速度来源优先级：日志 tg_3s / prompt 行 > /slots 差分。"""
@@ -219,6 +288,11 @@ class HostMonitor:
             ctx["remaining"] = max(0, ctx["total"] - ctx["used"])
         log_snap["context"] = ctx
 
+        # basalt: журнал llama-server отсутствует → синтез log-совместимого
+        # словаря из /slots (design D5/D13), карточка задачи рендерит API-данные
+        if self._backend_type == "basalt":
+            log_snap = self._synthesize_basalt_log(log_snap, llama)
+
         snap = {
             "ts": now,
             "host": {"id": self.cfg.id, "name": self.cfg.name},
@@ -231,6 +305,7 @@ class HostMonitor:
                 "log": log_snap,
                 "slots": llama.get("slots", []),
                 "port": self.cfg.llama.port,
+                "backend_type": self._backend_type,
             },
             "host_metrics": host_metrics,
             "events": self.events.list(50),
@@ -240,6 +315,72 @@ class HostMonitor:
         # 阈值穿越事件（级别变化：升级/恢复）
         self.events.check_alerts(snap["alerts"])
         return snap
+
+    def _synthesize_basalt_log(self, log_snap: Dict[str, Any],
+                               llama: Dict[str, Any]) -> Dict[str, Any]:
+        """Синтез log-совместимого словаря из /slots basalt (design D5/D13).
+
+        У basalt нет журнала llama-server → LogPoller недоступен, а карточка
+        задачи на фронтенде гейтится по log.available. Синтез: available=True +
+        state (фаза/задача/скорости/прогресс из активного слота) + mtp (доля
+        0–1 из ring, D13). context уже слит из API выше. log_poller.state не
+        мутируется (поверхностная копия — заменяем только ссылки).
+        """
+        slots = llama.get("slots") or []
+        active = None
+        for s in slots:
+            if isinstance(s, dict) and s.get("is_processing"):
+                active = s
+                break
+
+        state: Dict[str, Any] = {
+            "phase": "idle", "task_id": None, "n_decoded": 0,
+            "tg_tps": None, "tg_3s_tps": None, "prompt_progress": None,
+            "prompt_speed_tps": None, "prompt_total_tokens": None,
+            "prompt_elapsed_s": None, "is_child": None, "started_at": None,
+        }
+        if active is not None:
+            raw_state = active.get("state")
+            if raw_state == "decoding":
+                phase = "decoding"
+            elif raw_state == "prefill":
+                phase = "prompt_processing"
+            else:
+                # неизвестный state → фолбэк: prefill_done vs prompt_tokens
+                pd = active.get("prefill_done") or 0
+                pt = active.get("prompt_tokens") or 0
+                phase = "prompt_processing" if pd < pt else "decoding"
+            state["phase"] = phase
+            task_id = active.get("id_task")
+            state["task_id"] = task_id if task_id not in (None, -1) else None
+            state["n_decoded"] = active.get("n_decoded") or 0
+            state["started_at"] = active.get("started")
+            state["is_child"] = active.get("is_child")
+            if phase == "decoding":
+                tok_s = active.get("tok_s")
+                state["tg_tps"] = tok_s
+                state["tg_3s_tps"] = tok_s
+            else:
+                prompt_tokens = active.get("n_prompt_tokens") or 0
+                prefill_done = active.get("prefill_done") or 0
+                state["prompt_progress"] = (min(1.0, prefill_done / prompt_tokens)
+                                            if prompt_tokens > 0 else None)
+                state["prompt_speed_tps"] = active.get("prompt_speed_tps")
+                state["prompt_total_tokens"] = prompt_tokens or None
+                prompt_ms = active.get("prompt_ms")
+                state["prompt_elapsed_s"] = (prompt_ms / 1000.0
+                                             if prompt_ms else None)
+
+        # MTP: доля 0–1 из ring (D13) — poller пушит best_acc за цикл
+        last = self.ring_llama.last("mtp_acceptance")
+        mtp = {"acceptance": last[1] if last else None,
+               "accepted": None, "generated": None, "mean_len": None}
+
+        out = dict(log_snap)
+        out["available"] = True
+        out["state"] = state
+        out["mtp"] = mtp
+        return out
 
     # ------------------------------------------------------------------
     def history(self, window_s: int) -> Dict[str, Any]:
@@ -290,6 +431,7 @@ class HostMonitor:
             "gen_speed_tps": ll.get("gen_speed_tps", 0.0),
             "prompt_speed_tps": ll.get("prompt_speed_tps", 0.0),
             "speed_source": ll.get("speed_source", "api"),
+            "backend_type": ll.get("backend_type"),
             "gpus": gpus,
             "cpu_pct": (hm.get("cpu") or {}).get("usage_pct"),
             "mem_pct": round(mem["used_mb"] / mem["total_mb"] * 100.0, 1) if mem.get("total_mb") else None,

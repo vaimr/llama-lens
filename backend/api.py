@@ -29,6 +29,7 @@ async def panel_health(request: Request):
         snap = m.snapshot()
         hosts[mid] = {
             "llama_online": snap["llama"]["online"],
+            "backend_type": snap["llama"].get("backend_type"),
             "ssh_ok": snap["host_metrics"].get("reachable", False),
         }
     return {"status": "ok", "hosts": hosts}

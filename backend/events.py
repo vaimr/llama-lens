@@ -24,6 +24,7 @@ class EventDetector:
     def __init__(self, maxlen: int = 200):
         self.events: deque = deque(maxlen=maxlen)
         self._llama_online: Optional[bool] = None
+        self.backend_type: Optional[str] = None
         self._ssh_connected: Optional[bool] = None
         self._task_running: bool = False
         self._running_task_id: Optional[int] = None
@@ -47,15 +48,15 @@ class EventDetector:
         if self._llama_online is None:
             self._llama_online = online
             if online:
-                self.emit(ts, "info", "llama_up", "llama 上线" + (" · 模型 %s" % model_name if model_name else ""), data={"model": model_name, "recovered": False})
+                self.emit(ts, "info", "llama_up", "llama 上线" + (" · 模型 %s" % model_name if model_name else ""), data={"model": model_name, "recovered": False, "backend_type": self.backend_type})
             return
         if online != self._llama_online:
             self._llama_online = online
             if online:
-                self.emit(ts, "info", "llama_up", "llama 恢复在线" + (" · 模型 %s" % model_name if model_name else ""), data={"model": model_name, "recovered": True})
+                self.emit(ts, "info", "llama_up", "llama 恢复在线" + (" · 模型 %s" % model_name if model_name else ""), data={"model": model_name, "recovered": True, "backend_type": self.backend_type})
             else:
                 self.reset_task_state()
-                self.emit(ts, "error", "llama_down", "llama 离线", data={})
+                self.emit(ts, "error", "llama_down", "llama 离线", data={"backend_type": self.backend_type})
 
     def set_ssh_connected(self, ts: float, connected: bool) -> None:
         if self._ssh_connected is None:

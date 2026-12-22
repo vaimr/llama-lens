@@ -15,9 +15,9 @@
 
 ## 3. Monitor wiring, API exposure, alerts
 
-- [ ] 3.1 Write failing tests for detection per design D1: `/health` with `"service":"basalt"` selects the basalt poller, response without `service` selects llama.cpp, probe failure falls back to llama.cpp with the offline rule intact, detection result cached across cycles; implement detection + poller selection in `backend/monitor.py`; verify GREEN
-- [ ] 3.2 Add `backend_type` to the snapshot `llama` dict, to `portal_summary` entries, and to each host entry of `/api/health` (`backend/api.py`); extend the existing `backend/tests/test_api_stats.py`-style tests to assert the new keys; verify full `python -m pytest backend/tests/` GREEN
-- [ ] 3.3 Write failing tests for log-snapshot synthesis on log-unavailable basalt hosts per design D5: `context` {used,total,pct,remaining} from API ctx, `mtp.acceptance` from the derived acceptance value, live-task state {phase, tg_tps, n_decoded, prompt progress} from slot fields; implement in the `monitor.py` merge path; add unit tests asserting ctx and mtp alerts fire from the synthesized values with `alerts.py` unmodified; verify GREEN
+- [x] 3.1 Write failing tests for detection per design D1: `/health` with `"service":"basalt"` selects the basalt poller, response without `service` selects llama.cpp, probe failure falls back to llama.cpp with the offline rule intact, detection result cached across cycles; implement detection + poller selection in `backend/monitor.py`; verify GREEN
+- [x] 3.2 Add `backend_type` to the snapshot `llama` dict, to `portal_summary` entries, and to each host entry of `/api/health` (`backend/api.py`); extend the existing `backend/tests/test_api_stats.py`-style tests to assert the new keys; verify full `python -m pytest backend/tests/` GREEN
+- [x] 3.3 Write failing tests for log-snapshot synthesis on log-unavailable basalt hosts per design D5: `context` {used,total,pct,remaining} from API ctx, `mtp.acceptance` from the derived acceptance value, live-task state {phase, tg_tps, n_decoded, prompt progress} from slot fields; implement in the `monitor.py` merge path; add unit tests asserting ctx and mtp alerts fire from the synthesized values with `alerts.py` unmodified; verify GREEN
 
 ## 4. Frontend
 
