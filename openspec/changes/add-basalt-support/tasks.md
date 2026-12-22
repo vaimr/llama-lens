@@ -2,8 +2,8 @@
 
 ## 1. Config: backend-type field
 
-- [ ] 1.1 Write failing tests for the `backend` config field in `backend/tests/test_config_backend.py` (explicit `basalt`/`llamacpp` values, default `auto` when omitted, invalid value rejected, legacy hosts.yaml without the key loads identically to today); run `python -m pytest backend/tests/test_config_backend.py` and confirm RED
-- [ ] 1.2 Add `backend: str = "auto"` to `LlamaCfg` in `backend/config.py` with validation against {auto, llamacpp, basalt}; verify task 1.1 tests turn GREEN; update `config/hosts.example.yaml` with a commented `backend:` line and a basalt `thresholds.mtp` override example (design D8), and update the AGENTS.md config/threshold tables; verify the example parses: `python3 -c "import yaml; yaml.safe_load(open('config/hosts.example.yaml'))"`
+- [x] 1.1 Write failing tests for the `backend` config field in `backend/tests/test_config_backend.py` (explicit `basalt`/`llamacpp` values, default `auto` when omitted, invalid value rejected, legacy hosts.yaml without the key loads identically to today); run `python -m pytest backend/tests/test_config_backend.py` and confirm RED
+- [x] 1.2 Add `backend: str = "auto"` to `LlamaCfg` in `backend/config.py` with validation against {auto, llamacpp, basalt}; verify task 1.1 tests turn GREEN; update `config/hosts.example.yaml` with a commented `backend:` line and a basalt `thresholds.mtp` override example (design D8), and update the AGENTS.md config/threshold tables; verify the example parses: `python3 -c "import yaml; yaml.safe_load(open('config/hosts.example.yaml'))"`
 
 ## 2. Basalt poller (new file `backend/pollers/basalt_api.py`, ≤500 lines)
 

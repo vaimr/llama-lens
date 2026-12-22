@@ -88,6 +88,7 @@ class LlamaCfg:
     interval: float = 1.0        # /health + /slots 轮询间隔（秒）
     slow_interval: float = 30.0  # /props + /v1/models 轮询间隔（秒）
     timeout: float = 3.0         # 单次请求超时
+    backend: str = "auto"        # 推理后端类型：auto | llamacpp | basalt
 
 
 @dataclass
@@ -159,6 +160,9 @@ def _norm_path(p) -> str:
 
 def _build_llama(d: dict) -> LlamaCfg:
     d = d or {}
+    backend = str(d.get("backend", "auto")).lower()
+    if backend not in ("auto", "llamacpp", "basalt"):
+        raise ValueError("llama.backend 仅支持 auto | llamacpp | basalt，当前: %s" % backend)
     return LlamaCfg(
         host=d.get("host", ""),
         port=int(d.get("port", 8080)),
@@ -166,6 +170,7 @@ def _build_llama(d: dict) -> LlamaCfg:
         interval=float(d.get("interval", 1.0)),
         slow_interval=float(d.get("slow_interval", 30.0)),
         timeout=float(d.get("timeout", 3.0)),
+        backend=backend,
     )
 
 

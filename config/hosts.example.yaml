@@ -22,6 +22,8 @@ hosts:
       interval: 1.0           # /health + /slots 轮询间隔（秒）
       slow_interval: 30.0     # /props + /v1/models 轮询间隔（秒）
       timeout: 3.0
+      # backend: auto               # 推理后端类型：auto | llamacpp | basalt
+                                    # auto = 按 /health 的 service 字段自动探测；默认 auto
     ssh:
       host: ai.lan
       port: 22
@@ -47,3 +49,7 @@ hosts:
       - /share
     # thresholds:             # 每主机阈值覆盖（可选）
     #   mtp: {warn: 80, danger: 65}
+    # basalt 主机示例：实测 MTP 接受率约 55–75%，默认 inverted 阈值
+    # （warn 80 / danger 65）会误报，建议按主机覆盖（数值按草稿配置调整）：
+    # thresholds:
+    #   mtp: {warn: 60, danger: 45}
