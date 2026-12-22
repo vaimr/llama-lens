@@ -1,0 +1,48 @@
+# Spec Delta
+
+## Purpose
+
+Defines how the dashboard determines which inference backend (llama.cpp or basalt) a host runs, how that choice can be configured per host, and how the resolved backend type is exposed to API consumers and the UI.
+
+## ADDED Requirements
+
+### Requirement: Configurable backend type per host
+The system SHALL accept an optional `backend` setting with values `auto`, `llamacpp`, or `basalt` in each host's inference-server config section, defaulting to `auto`. Configuration files that omit the setting SHALL load successfully and behave as before.
+
+#### Scenario: Explicit backend configured
+- **WHEN** a host's config sets `backend: basalt`
+- **THEN** the host is polled with the basalt poller and no detection probe is performed
+
+#### Scenario: Legacy config loads unchanged
+- **WHEN** a hosts.yaml without a `backend` key is loaded
+- **THEN** the config loads successfully and the host uses auto-detection
+
+### Requirement: Auto-detection via /health service field
+When `backend` is `auto`, the system SHALL probe the server's `/health` endpoint once per connection cycle and SHALL classify a response containing `"service": "basalt"` as the basalt backend; any other successful response SHALL be classified as llama.cpp. The detection result SHALL be cached for the lifetime of the host's poller.
+
+#### Scenario: Basalt server detected
+- **WHEN** auto-detection probes a server whose `/health` returns a JSON object with `"service": "basalt"`
+- **THEN** the host's backend type is recorded as basalt and the basalt poller is used for subsequent cycles
+
+#### Scenario: llama.cpp server detected
+- **WHEN** auto-detection probes a server whose `/health` response has no `service` field
+- **THEN** the host's backend type is recorded as llamacpp
+
+#### Scenario: Health probe unavailable
+- **WHEN** the `/health` probe fails (connection error or non-2xx) while `backend` is `auto`
+- **THEN** the host falls back to the llama.cpp poller, and the existing consecutive-failure offline rule still applies
+
+### Requirement: Backend type exposed in API payloads
+The system SHALL include the resolved backend type in the per-host health payload (`/api/health`), the host overview snapshot served over REST and WebSocket, and each host entry of the portal summary (`/api/hosts`).
+
+#### Scenario: Overview exposes backend type
+- **WHEN** a client requests `/api/hosts/{id}/overview` or receives a WebSocket snapshot for a basalt host
+- **THEN** the payload identifies the host's backend type as basalt
+
+#### Scenario: Portal lists backend types
+- **WHEN** a client requests `/api/hosts`
+- **THEN** every host entry includes its backend type
+
+#### Scenario: Health endpoint exposes backend type
+- **WHEN** a client requests `/api/health`
+- **THEN** each host's entry includes its backend type alongside the online flag
