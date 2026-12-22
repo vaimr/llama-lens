@@ -27,7 +27,7 @@
       <div v-if="hitParts(slot).length" class="kv">
         <span class="k">{{ t('slotTable.cache_hit') }}</span>
         <span class="v mono">
-          <template v-for="(p, i) in hitParts(slot)" :key="p[0]"><span v-if="i > 0" class="faint"> · </span>{{ p[0] }} {{ fmtNum(p[1]) }}</template>
+          <template v-for="(p, i) in hitParts(slot)" :key="p[0]"><span v-if="i > 0" class="faint"> · </span>{{ p[0] }} {{ (p[1] * 100).toFixed(1) }}%</template>
         </span>
       </div>
 
@@ -114,7 +114,7 @@ function draftRate(slot) {
   if (accepted === null || accepted === undefined) return null
   return (accepted / offered) * 100
 }
-// Cache-hit breakdown: hit.vram / hit.peer / hit.cpu token counts
+// Cache-hit breakdown: hit.vram / hit.peer / hit.cpu — 0–1 fractions, rendered as %
 function hitParts(slot) {
   const h = slot.hit
   if (!h || typeof h !== 'object') return []
