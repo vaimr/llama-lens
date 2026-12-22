@@ -27,7 +27,7 @@
 
 ## 5. Docs and release notes
 
-- [ ] 5.1 Create `CHANGELOG.md` at the repo root with the basalt-support entry (config `backend` field, new poller, additive payload keys, UI badge, new slot metrics); verify the file exists and the entry names the config field and the additive payload keys
+- [x] 5.1 Create `CHANGELOG.md` at the repo root with the basalt-support entry (config `backend` field, new poller, additive payload keys, UI badge, new slot metrics); verify the file exists and the entry names the config field and the additive payload keys
 
 ## 6. Live verification and regression
 
