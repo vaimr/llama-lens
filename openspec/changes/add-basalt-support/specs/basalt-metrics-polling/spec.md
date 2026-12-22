@@ -29,11 +29,11 @@ The system SHALL pass through basalt-native slot fields (`hit`, `drafts_offered`
 - **THEN** the host snapshot's slot entries contain those fields with their original values
 
 ### Requirement: Context and acceptance series from API
-For basalt hosts, the system SHALL push `ctx_used` into the context history series and SHALL push draft-acceptance percentage (`drafts_accepted / drafts_offered * 100`) into the `mtp_acceptance` history series, using the API as the source instead of log parsing.
+For basalt hosts, the system SHALL push `ctx_used` into the context history series and SHALL push the draft-acceptance fraction (`drafts_accepted / drafts_offered`, a 0-1 value — the system-wide acceptance unit that consumers scale by 100 for display and alerts) into the `mtp_acceptance` history series, using the API as the source instead of log parsing.
 
 #### Scenario: Acceptance series populated
 - **WHEN** a basalt host serves requests with draft tokens offered and accepted
-- **THEN** the `mtp_acceptance` history series receives acceptance-percentage values, and the existing low-acceptance alert rule can fire on them
+- **THEN** the `mtp_acceptance` history series receives acceptance-fraction values (0-1), and the existing low-acceptance alert rule can fire on them
 
 #### Scenario: No drafts offered
 - **WHEN** no draft tokens have been offered for the measured interval
