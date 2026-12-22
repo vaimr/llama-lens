@@ -3,6 +3,7 @@
     <div class="top">
       <span class="dot" :class="dotClass"></span>
       <span class="hostname">{{ host.name }}</span>
+      <span v-if="backendLabel" class="badge dim small backend-badge">{{ backendLabel }}</span>
       <span class="hid mono faint">{{ host.id }}</span>
       <span v-if="host.alerts_count > 0" class="alert-badge mono">{{ host.alerts_count }}</span>
     </div>
@@ -81,6 +82,14 @@ const dotClass = computed(() => {
 })
 const speedLevel = computed(() => (props.host.online ? '' : 'muted'))
 
+// backend_type 是后端新增的可选字段（"llamacpp" | "basalt"）；旧 payload 无此键时不渲染徽章
+const backendLabel = computed(() => {
+  const b = props.host.backend_type
+  if (b === 'basalt') return t('backend.basalt')
+  if (b === 'llamacpp') return t('backend.llamacpp')
+  return ''
+})
+
 function barClass(v) {
   if (v === null) return ''
   if (v >= 90) return 'danger'
@@ -107,6 +116,7 @@ function valClass(v) {
 .top { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .hostname { font-size: 15px; font-weight: 600; }
 .hid { font-size: 11px; }
+.backend-badge { flex: none; }
 .alert-badge {
   margin-left: auto;
   background: var(--red);

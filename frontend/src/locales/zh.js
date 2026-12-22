@@ -12,6 +12,10 @@ export default {
   app: {
     title: 'llama灵境 · llama-server 实时监控'
   },
+  backend: {
+    llamacpp: 'llama.cpp',
+    basalt: 'basalt'
+  },
   portal: {
     no_hosts: '未注册主机',
     add_hosts: '添加主机'
@@ -132,7 +136,9 @@ export default {
     remaining_short: '剩余',
     progress: '进度',
     eta_remaining: '预计剩余',
-    system_label: '系统'
+    system_label: '系统',
+    trend_llama: 'llama',
+    trend_basalt: 'basalt'
   },
   llamaProcess: {
     title: 'llama-server 进程',
@@ -225,8 +231,10 @@ export default {
     no_data: '无数据'
   },
   slotTable: {
+    cache_hit: '缓存命中',
     context_usage: '上下文占用',
     decoded: '已解码',
+    draft_acceptance: '草稿接受率',
     enabled: '启用',
     idle: '空闲',
     no_data: '暂无 Slot 数据',
@@ -236,6 +244,7 @@ export default {
     speed: '速度',
     speculative_decoding: '投机解码',
     task_id: '任务 ID',
+    ttft: 'TTFT',
     sampling_params: '采样参数'
   },
   topBar: {

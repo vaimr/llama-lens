@@ -41,6 +41,7 @@
       </span>
       <LanguageSwitcher />
       <ThemeSwitcher />
+      <span v-if="backendLabel" class="badge dim small">{{ backendLabel }}</span>
       <span v-if="!llamaOnline" class="badge danger">{{ t('topBar.llama_offline') }}</span>
       <span v-else-if="!sshOk" class="badge warn">{{ t('topBar.ssh_disconnected') }}</span>
       <span v-else class="badge ok">{{ t('topBar.online') }}</span>
@@ -71,6 +72,7 @@ const props = defineProps({
   hostName: { type: String, default: '' },
   modelName: { type: String, default: '' },
   modelTitle: { type: String, default: '' },
+  backendType: { type: String, default: '' },
   llamaOnline: { type: Boolean, default: false },
   sshOk: { type: Boolean, default: false },
   stats: { type: Object, default: null },
@@ -84,6 +86,13 @@ const emit = defineEmits(['update:mode'])
 const st = computed(() => props.stats || {})
 const alerts = computed(() => st.value.alerts || [])
 const num = (v) => (v === null || v === undefined || Number.isNaN(v) ? null : v)
+
+// backend_type 是快照新增的可选字段（"llamacpp" | "basalt"）；缺失时不渲染徽章
+const backendLabel = computed(() => {
+  if (props.backendType === 'basalt') return t('backend.basalt')
+  if (props.backendType === 'llamacpp') return t('backend.llamacpp')
+  return ''
+})
 
 // --- Generation speed (gen only, no fallback) ---
 const genText = computed(() => {

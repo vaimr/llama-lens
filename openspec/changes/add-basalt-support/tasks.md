@@ -21,9 +21,9 @@
 
 ## 4. Frontend
 
-- [ ] 4.1 Backend badge: `HostCard.vue` (portal) and `HostDetailView.vue`/`TopBar.vue` (detail) read `backend_type` and show llamacpp/basalt labels; add the i18n keys to `locales/en.js`, `locales/ru.js`, `locales/zh.js`; verify `cd frontend && npm run build` succeeds and a node one-liner confirms identical key sets across the three locale files
-- [ ] 4.2 `SlotTable.vue`: render draft-acceptance rate (`drafts_accepted`/`drafts_offered`), cache-hit breakdown (`hit.vram`/`peer`/`cpu`), and `ttft_s` when those fields are present on the slot; fix the defect where ctx/params rows read `props.slots[0]` instead of the card's own slot (design D9); add `slotTable.*` i18n keys to all three locales; verify build + locale parity check
-- [ ] 4.3 Replace the hardcoded `"llama"` trend-group header literal in `HostDetailView.vue` with a backend-aware i18n label; verify a basalt fixture snapshot renders the live-task card in its existing API-data degraded mode; add any new i18n keys to all three locales; verify build + locale parity check
+- [x] 4.1 Backend badge: `HostCard.vue` (portal) and `HostDetailView.vue`/`TopBar.vue` (detail) read `backend_type` and show llamacpp/basalt labels; add the i18n keys to `locales/en.js`, `locales/ru.js`, `locales/zh.js`; verify `cd frontend && npm run build` succeeds and a node one-liner confirms identical key sets across the three locale files
+- [x] 4.2 `SlotTable.vue`: render draft-acceptance rate (`drafts_accepted`/`drafts_offered`), cache-hit breakdown (`hit.vram`/`peer`/`cpu`), and `ttft_s` when those fields are present on the slot; fix the defect where ctx/params rows read `props.slots[0]` instead of the card's own slot (design D9); add `slotTable.*` i18n keys to all three locales; verify build + locale parity check
+- [x] 4.3 Replace the hardcoded `"llama"` trend-group header literal in `HostDetailView.vue` with a backend-aware i18n label; verify a basalt fixture snapshot renders the live-task card in its existing API-data degraded mode; add any new i18n keys to all three locales; verify build + locale parity check
 
 ## 5. Docs and release notes
 

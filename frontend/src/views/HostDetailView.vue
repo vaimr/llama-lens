@@ -4,6 +4,7 @@
       :host-name="hostName"
       :model-name="modelName"
       :model-title="modelTitle"
+      :backend-type="backendType"
       :llama-online="llamaOnline"
       :ssh-ok="sshOk"
       :stats="topStats"
@@ -137,7 +138,7 @@
             </span>
           </div>
           <div class="trend-grid">
-            <div class="trend-group">llama</div>
+            <div class="trend-group">{{ backendType === 'basalt' ? t('hostDetail.trend_basalt') : t('hostDetail.trend_llama') }}</div>
             <TrendChart :title="t('hostDetail.gen_speed')" unit="tok/s" :series="chartGen" :height="170" />
             <TrendChart :title="t('hostDetail.prompt_speed')" unit="tok/s" :series="chartPrompt" :height="170" />
             <TrendChart :title="t('hostDetail.context_usage')" unit="tokens" :series="chartCtx" :height="170" />
@@ -199,6 +200,8 @@ const events = computed(() => (snap.value ? snap.value.events : []))
 
 const llamaOnline = computed(() => !!(snap.value && snap.value.llama.online))
 const sshOk = computed(() => !!(snap.value && snap.value.host_metrics.reachable))
+// 推理后端类型（快照 llama 字典新增的可选键："llamacpp" | "basalt"；旧 payload 无此键）
+const backendType = computed(() => (snap.value && snap.value.llama.backend_type) || '')
 
 // 当前主机生成速度同步到全局：浏览器标签页标题（App.vue）与 Terminal 窗口标题栏
 // （TerminalFrame.vue）据此展示，使详情页也能看到速度（BrandBar 只覆盖门户页）。

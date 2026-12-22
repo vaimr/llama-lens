@@ -17,9 +17,18 @@
         <div class="kv"><span class="k">{{ t('slotTable.remaining') }}</span><span class="v mono">{{ fmtNum(slot.n_remain) }}</span></div>
         <div class="kv">
           <span class="k">{{ t('slotTable.context_usage') }}</span>
-          <span class="v mono" :class="ctxClass">{{ ctxText }}</span>
+          <span class="v mono" :class="ctxClass(slot)">{{ ctxText(slot) }}</span>
         </div>
         <div class="kv"><span class="k">{{ t('slotTable.speculative_decoding') }}</span><span class="v mono">{{ slot.speculative ? t('slotTable.enabled') : '—' }}</span></div>
+        <div v-if="draftRate(slot) !== null" class="kv"><span class="k">{{ t('slotTable.draft_acceptance') }}</span><span class="v mono">{{ draftRate(slot).toFixed(1) }}%</span></div>
+        <div v-if="slot.ttft_s !== null && slot.ttft_s !== undefined" class="kv"><span class="k">{{ t('slotTable.ttft') }}</span><span class="v mono">{{ Number(slot.ttft_s).toFixed(2) }} s</span></div>
+      </div>
+
+      <div v-if="hitParts(slot).length" class="kv">
+        <span class="k">{{ t('slotTable.cache_hit') }}</span>
+        <span class="v mono">
+          <template v-for="(p, i) in hitParts(slot)" :key="p[0]"><span v-if="i > 0" class="faint"> · </span>{{ p[0] }} {{ fmtNum(p[1]) }}</template>
+        </span>
       </div>
 
       <div class="kv">
@@ -32,11 +41,11 @@
       </div>
 
       <div class="collapse-head" :class="{ open: openSlots.has(slot.id) }" @click="toggle(slot.id)">
-        <span class="arrow">▸</span> {{ t('slotTable.sampling_params') }}（{{ paramRows.length }}）
+        <span class="arrow">▸</span> {{ t('slotTable.sampling_params') }}（{{ paramRows(slot).length }}）
       </div>
       <div class="collapse-body" :class="{ open: openSlots.has(slot.id) }">
         <div class="params">
-          <div v-for="[k, v] in paramRows" :key="k" class="flag">
+          <div v-for="[k, v] in paramRows(slot)" :key="k" class="flag">
             <span class="fk mono">{{ k }}</span>
             <span class="fv mono">{{ v }}</span>
           </div>
@@ -48,7 +57,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 import { fmtNum } from '../utils'
 import { t } from '../i18n'
 
@@ -65,22 +74,20 @@ function toggle(id) {
   openSlots.value = s
 }
 
-const ctxText = computed(() => {
-  const slot = props.slots[0] || {}
+// --- Per-slot derived values (design D9: each card reads its OWN slot, not slots[0]) ---
+function ctxText(slot) {
   if (slot.ctx_pct === null || slot.ctx_pct === undefined) return '—'
   return `${fmtNum(slot.ctx_used)} (${slot.ctx_pct.toFixed(1)}%)`
-})
-const ctxClass = computed(() => {
-  const slot = props.slots[0] || {}
+}
+function ctxClass(slot) {
   const p = slot.ctx_pct
   if (p === null || p === undefined) return ''
   if (p >= 90) return 'lv-danger'
   if (p >= 80) return 'lv-warn'
   return ''
-})
+}
 
-const paramRows = computed(() => {
-  const slot = props.slots[0] || {}
+function paramRows(slot) {
   const p = slot.params || {}
   const rows = []
   for (const [k, v] of Object.entries(p)) {
@@ -96,7 +103,27 @@ const paramRows = computed(() => {
     }
   }
   return rows
-})
+}
+
+// --- Basalt-native fields: rendered only when present on the slot ---
+// Draft acceptance rate = drafts_accepted / drafts_offered (shown when drafts were offered)
+function draftRate(slot) {
+  const offered = slot.drafts_offered
+  const accepted = slot.drafts_accepted
+  if (offered === null || offered === undefined || offered <= 0) return null
+  if (accepted === null || accepted === undefined) return null
+  return (accepted / offered) * 100
+}
+// Cache-hit breakdown: hit.vram / hit.peer / hit.cpu token counts
+function hitParts(slot) {
+  const h = slot.hit
+  if (!h || typeof h !== 'object') return []
+  const parts = []
+  for (const k of ['vram', 'peer', 'cpu']) {
+    if (h[k] !== null && h[k] !== undefined) parts.push([k, h[k]])
+  }
+  return parts
+}
 </script>
 
 <style scoped>

@@ -12,6 +12,10 @@ export default {
   app: {
     title: 'LlamaLens · llama-server real-time monitoring'
   },
+  backend: {
+    llamacpp: 'llama.cpp',
+    basalt: 'basalt'
+  },
   portal: {
     no_hosts: 'No hosts connected',
     add_hosts: 'Add hosts'
@@ -132,7 +136,9 @@ export default {
     remaining_short: 'Remaining',
     progress: 'Progress',
     eta_remaining: 'ETA Remaining',
-    system_label: 'System'
+    system_label: 'System',
+    trend_llama: 'llama',
+    trend_basalt: 'basalt'
   },
   llamaProcess: {
     title: 'llama-server Process',
@@ -225,8 +231,10 @@ export default {
     no_data: 'No data'
   },
   slotTable: {
+    cache_hit: 'Cache Hit',
     context_usage: 'Context Usage',
     decoded: 'Decoded',
+    draft_acceptance: 'Draft Acceptance',
     enabled: 'Enabled',
     idle: 'Idle',
     no_data: 'No Slot data',
@@ -236,6 +244,7 @@ export default {
     speed: 'Speed',
     speculative_decoding: 'Speculative Decoding',
     task_id: 'Task ID',
+    ttft: 'TTFT',
     sampling_params: 'Sampling Params'
   },
   topBar: {
