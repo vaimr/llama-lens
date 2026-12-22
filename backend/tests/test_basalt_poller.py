@@ -1,7 +1,8 @@
 """TDD для BasaltPoller (backend/pollers/basalt_api.py).
 
-Покрытие: нормализация слотов (design D3), контракт состояния и жизненный
-цикл online/offline (D2), толерантность к форме ответа, медленный цикл
+Покрытие: нормализация слотов (design D3), prompt_speed — chunk-дифф
+prefill_done с HOLD между чанками (design D24), контракт состояния и
+жизненный цикл online/offline (D2), толерантность к форме ответа, медленный цикл
 (/props + /v1/models), кольцевые серии (ctx_used / mtp_acceptance) и
 проводка совокупной статистики (HostStats).
 
@@ -210,6 +211,164 @@ def test_live_fixture_slots_normalize():
         # нативные extras без изменений
         for k in ("hit", "drafts_offered", "drafts_accepted", "ttft_s", "state"):
             assert item[k] == src[k]
+
+
+# ---------------------------------------------------------------------------
+# 2.1b — prompt_speed: chunk-дифф prefill_done с HOLD между чанками (design D24)
+# ---------------------------------------------------------------------------
+def test_prompt_speed_live_chunk_replay():
+    """Реплей живого паттерна basalt 0.10.0 (raw_prefill.jsonl): prefill_done
+    растёт чанками ~47616 за ~2.4s; скорость HOLD-ится в статичных окнах
+    между чанками и не падает в 0."""
+    p = _poller()
+    # warmup ~1.3s после старта задачи: pd=null → скорость 0
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=206733, prefill_done=None)], 10.0)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 0.0
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=206733, prefill_done=None)], 11.0)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 0.0
+    # чанк 1: 16384 за dt≈1.3s от старта задачи (включает warmup) → ~12-13k
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=206733, prefill_done=16384)], 11.3)
+    r1 = p.state["slots"][0]["prompt_speed_tps"]
+    assert r1 > 0.0
+    # статичное окно между чанками → HOLD (ключевое отличие от v1: не 0)
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=206733, prefill_done=16384)], 12.3)
+    assert p.state["slots"][0]["prompt_speed_tps"] == r1
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=206733, prefill_done=16384)], 13.3)
+    assert p.state["slots"][0]["prompt_speed_tps"] == r1
+    # чанк 2: Δ47616 за dt≈2.4s → ~19-20k (диапазон [15000, 25000])
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=206733, prefill_done=64000)], 13.7)
+    r2 = p.state["slots"][0]["prompt_speed_tps"]
+    assert 15000.0 <= r2 <= 25000.0
+    assert p.state["prompt_speed_tps"] == r2  # агрегат = max по processing-слотам
+    # статичное окно → HOLD
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=206733, prefill_done=64000)], 14.7)
+    assert p.state["slots"][0]["prompt_speed_tps"] == r2
+    # чанки 3-4: те же Δ47616 за dt≈2.4s → тот же порядок
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=206733, prefill_done=111616)], 16.1)
+    r3 = p.state["slots"][0]["prompt_speed_tps"]
+    assert 15000.0 <= r3 <= 25000.0
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=206733, prefill_done=159232)], 18.5)
+    r4 = p.state["slots"][0]["prompt_speed_tps"]
+    assert 15000.0 <= r4 <= 25000.0
+    # state ушёл из prefill (decode) → фаза префилла завершена → 0
+    p._process_slots([_bslot(0, processing=True, state="decoding",
+                             prompt_tokens=206733, prefill_done=206729)], 19.5)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 0.0
+    # idle → 0
+    p._process_slots([_bslot(0, processing=False)], 20.5)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 0.0
+
+
+def test_prompt_speed_single_chunk_short_prefill():
+    """pd уже int на первом proc-полле: база на границе, 0 до следующего роста;
+    статичный счётчик не делит на dt=0."""
+    p = _poller()
+    # граница задачи: pd=16384 уже int → база (16384, t), скорость 0
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=20000, prefill_done=16384)], 10.0)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 0.0
+    # статичный счётчик при том же timestamp → HOLD 0, без ZeroDivisionError
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=20000, prefill_done=16384)], 10.0)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 0.0
+    # рост чанка → скорость от базы границы: (20000-16384)/2.0 = 1808.0
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=20000, prefill_done=20000)], 12.0)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 1808.0
+    # статичное окно после роста → HOLD (не 0)
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=20000, prefill_done=20000)], 13.0)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 1808.0
+
+
+def test_prompt_speed_zero_when_not_processing():
+    """Слот не в обработке → 0 t/s (старая формула давала миллионы на кэшированных промптах)."""
+    p = _poller()
+    # prompt_ms=10ms + prompt_tokens=100000 → старая формула: 10 000 000 t/s
+    slot = _bslot(0, processing=False, prompt_tokens=100000,
+                  prompt_ms=10.0, prefill_done=100000)
+    p._process_slots([slot], 10.0)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 0.0
+    assert p.state["prompt_speed_tps"] == 0.0
+
+
+def test_prompt_speed_reset_on_prefill_done_decrease():
+    """Уменьшение prefill_done (граница задачи) → ре-база, скорость цикла = 0."""
+    p = _poller()
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=8000, prefill_done=1000)], 10.0)
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=8000, prefill_done=4000)], 11.0)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 3000.0
+    # сброс счётчика (новая задача на том же слоте) → ре-база, скорость 0
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=8000, prefill_done=500)], 12.0)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 0.0
+    # следующий цикл — скорость от новой базы
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=8000, prefill_done=2500)], 13.0)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 2000.0
+
+
+def test_prompt_speed_second_task_uses_own_baseline():
+    """Две задачи подряд на одном слоте: вторая берёт свою базу границы,
+    состояние last_change первой задачи её не загрязняет."""
+    p = _poller()
+    # задача 1: warmup + рост чанка
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=8000, prefill_done=None)], 10.0)
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=8000, prefill_done=4000)], 12.0)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 2000.0  # 4000/2.0
+    p._process_slots([_bslot(0, processing=False)], 13.0)  # idle → 0
+    assert p.state["slots"][0]["prompt_speed_tps"] == 0.0
+    # задача 2: граница сбрасывает базу (pd=null → 0), старая база не используется
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=8000, prefill_done=None)], 14.0)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 0.0
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=8000, prefill_done=2000)], 15.0)
+    # 2000 за 1.0s от базы задачи 2 (0, 14.0) → 2000.0
+    assert p.state["slots"][0]["prompt_speed_tps"] == 2000.0
+
+
+def test_prompt_speed_dt_guard_no_division_by_zero():
+    """dt<=0 (одинаковый timestamp) → скорость не вычисляется, без ZeroDivisionError."""
+    p = _poller()
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=1000, prefill_done=0)], 10.0)
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=1000, prefill_done=500)], 10.0)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 0.0
+
+
+def test_prompt_speed_ignores_prompt_ms_formula():
+    """prompt_ms не участвует в расчёте: огромные prompt_tokens не дают миллионов,
+    decode-фаза (state != prefill) → 0."""
+    p = _poller()
+    # prefill-фаза: prompt_ms=200ms + prompt_tokens=100000 → старая формула: 500 000 t/s
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=100000, prompt_ms=200.0,
+                             prefill_done=None)], 10.0)
+    p._process_slots([_bslot(0, processing=True, state="prefill",
+                             prompt_tokens=100000, prompt_ms=200.0,
+                             prefill_done=50000)], 11.0)
+    r = p.state["slots"][0]["prompt_speed_tps"]
+    assert 0.0 < r < 100000.0  # 50000 t/s от диффа чанка, не 500 000 от prompt_ms
+    # decode-фаза: prompt_ms виден, но state != prefill → 0 (старая формула мертва)
+    p._process_slots([_bslot(0, processing=True, state="decoding",
+                             prompt_tokens=100000, prompt_ms=200.0,
+                             prefill_done=100000)], 12.0)
+    assert p.state["slots"][0]["prompt_speed_tps"] == 0.0
 
 
 # ---------------------------------------------------------------------------

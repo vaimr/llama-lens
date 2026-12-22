@@ -4,7 +4,7 @@
 - 不调用 /health —— 后端类型检测（llamacpp/basalt）是 monitor.py 的职责（design D1）。
 - 槽位归一化（design D3）：n_decoded←generated、n_prompt_tokens←prompt_tokens、
   原生 ctx_used 保留、ctx_pct=ctx_used/n_ctx、gen_speed_tps←tok_s（回退 generated 差分）、
-  prompt_speed_tps←prompt_tokens/(prompt_ms/1000)、idle→processing 合成递增 id_task。
+  prompt_speed_tps←prefill_done 分块差分（块间保持上次速率，D24）、idle→processing 合成递增 id_task。
 - 连续 3 次请求失败 → online=False + llama_down 事件；恢复 → llama_up。
 - 模型路径变化 → model_change 事件。
 - 接口与 LlamaPoller 同构（cfg, events, stats）+ 可选 ring（环形序列，design D4）。
@@ -61,7 +61,8 @@ class _SlotState:
     """单 slot 的差分/任务状态（合成 id_task 方案，design D3）。"""
 
     __slots__ = ("task_id", "prev_processing", "prev_generated",
-                 "prev_ts", "task_start_ts", "gen_speed")
+                 "prev_ts", "task_start_ts", "gen_speed",
+                 "last_change_pd", "last_change_t", "prompt_speed")
 
     def __init__(self):
         self.task_id: Optional[int] = None
@@ -70,6 +71,9 @@ class _SlotState:
         self.prev_ts: Optional[float] = None
         self.task_start_ts: Optional[float] = None
         self.gen_speed = 0.0
+        self.last_change_pd = 0
+        self.last_change_t: Optional[float] = None
+        self.prompt_speed = 0.0
 
 
 class BasaltPoller:
@@ -205,9 +209,9 @@ class BasaltPoller:
             prompt_tokens = _as_int(slot.get("prompt_tokens"))
             processing = bool(slot.get("is_processing"))
 
-            # prompt_speed ← prompt_tokens / (prompt_ms/1000); нет prompt_ms → 0 (design D3)
-            prompt_ms = _as_float(slot.get("prompt_ms"))
-            prompt_speed = (prompt_tokens / (prompt_ms / 1000.0)) if prompt_ms > 0 else 0.0
+            # prompt_speed ← chunk-дифф prefill_done с HOLD между чанками
+            # (design D24; вычислен в _diff_slot выше)
+            prompt_speed = st.prompt_speed
 
             item = dict(slot)  # нативные поля проходят дословно (как llama_api)
             item["n_decoded"] = generated
@@ -257,9 +261,11 @@ class BasaltPoller:
                 log.exception("[%s] stats.observe 失败", self.cfg.id)
 
     def _diff_slot(self, st: _SlotState, slot: dict, now: float) -> None:
-        """Обновление скорости и任务-событий одного слота (синтезированный id_task)."""
+        """Обновление скорости и событий задачи одного слота (синтезированный id_task)."""
         processing = bool(slot.get("is_processing"))
         generated = _as_int(slot.get("generated"))
+        raw_pd = slot.get("prefill_done")
+        pd = None if raw_pd is None else _as_int(raw_pd)
         dt = (now - st.prev_ts) if st.prev_ts is not None else 0.0
 
         if processing:
@@ -269,8 +275,31 @@ class BasaltPoller:
                 st.task_id = self._task_seq
                 st.task_start_ts = now
                 st.prev_generated = generated
+                st.prompt_speed = 0.0
+                # база prefill: pd уже int → текущее значение; null (warmup) → 0
+                st.last_change_pd = pd if pd is not None else 0
+                st.last_change_t = now
                 self.events.set_task_running(now, True, st.task_id,
                                              slot.get("prompt_tokens"))
+            elif slot.get("state") != "prefill":
+                # фаза prefill завершена (decode и прочие состояния) → скорость 0
+                st.prompt_speed = 0.0
+            elif pd is None:
+                # warmup (pd=null): счётчик ещё не идёт — HOLD текущей скорости
+                pass
+            elif pd < st.last_change_pd:
+                # сброс счётчика (граница задачи): ре-база, скорость 0
+                st.last_change_pd = pd
+                st.last_change_t = now
+                st.prompt_speed = 0.0
+            elif pd > st.last_change_pd:
+                # рост чанка: dt накапливается между изменениями счётчика (design D24)
+                chunk_dt = (now - st.last_change_t) if st.last_change_t is not None else 0.0
+                if chunk_dt > 0:
+                    st.prompt_speed = max(0.0, (pd - st.last_change_pd) / chunk_dt)
+                st.last_change_pd = pd
+                st.last_change_t = now
+            # pd == last_change_pd: статичный счётчик между чанками → HOLD
             # gen speed: server tok_s приоритет, фолбэк — дифф generated (как llama poller)
             tok_s = slot.get("tok_s")
             if tok_s is not None:
@@ -288,6 +317,7 @@ class BasaltPoller:
                 st.task_id = None
                 st.task_start_ts = None
             st.gen_speed = 0.0
+            st.prompt_speed = 0.0
         st.prev_processing = processing
         st.prev_ts = now
 

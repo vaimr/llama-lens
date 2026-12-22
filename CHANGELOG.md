@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Basalt prefill speed is now live and stable** — `prompt_speed_tps` on basalt hosts is derived from the chunked `/slots` `prefill_done` counter: dt accumulates between chunk changes and the rate is held between chunks (basalt advances `prefill_done` in ~47k-token jumps every ~2.4s, not smoothly, and leaves it null during the ~1.3s warmup). This eliminates the 0.0-during-prefill artifact (`prompt_ms` is null until prefill completes), the millions-on-cache-hit artifact of the old `prompt_tokens / (prompt_ms / 1000)` formula, and the 0 ↔ 47k oscillation of a naive per-poll diff. Speed is 0 when the slot is not processing or the prefill phase is over; the baseline resets on task boundary.
 - **Backend auto-detection no longer sticks on a failed `/health` probe** — a transient failure at startup (server loading or briefly unreachable) used to cache the `llamacpp` fallback forever, leaving a basalt host parsed by the llama.cpp poller: model, context size and slot count visible, but all slot numbers (decoded, prompt tokens, speeds, MTP) empty. Detection now re-probes until a definitive answer and hot-swaps the poller at runtime; while detection is unresolved, `backend_type` in payloads reports the interim `"llamacpp"` instead of `null`.
 
 ### Notes
