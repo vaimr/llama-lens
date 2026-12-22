@@ -31,8 +31,8 @@
 
 ## 6. Live verification and regression
 
-- [ ] 6.1 End-to-end against `http://rtx:8080/`: start the backend with a temporary hosts.yaml whose `llama.host` points at `rtx` port 8080 (`backend: auto`); verify `curl /api/health` reports `backend_type` basalt for the host, `/api/hosts/{id}/overview` returns `llama.backend_type == "basalt"` with slots carrying `hit`/`drafts_offered`/`drafts_accepted`/`ttft_s`, and `/api/hosts/{id}/history?window=300` contains `ctx_used` and `mtp_acceptance` series with non-null values; record the command outputs
-- [ ] 6.2 Regression: full `python -m pytest backend/tests/` GREEN; a llama.cpp-shaped fixture snapshot differs from the pre-change shape only by the additive `backend_type` key; `npm run build` GREEN; llama up/down event flow unchanged
+- [x] 6.1 End-to-end against `http://rtx:8080/`: start the backend with a temporary hosts.yaml whose `llama.host` points at `rtx` port 8080 (`backend: auto`); verify `curl /api/health` reports `backend_type` basalt for the host, `/api/hosts/{id}/overview` returns `llama.backend_type == "basalt"` with slots carrying `hit`/`drafts_offered`/`drafts_accepted`/`ttft_s`, and `/api/hosts/{id}/history?window=300` contains `ctx_used` and `mtp_acceptance` series with non-null values; record the command outputs
+- [x] 6.2 Regression: full `python -m pytest backend/tests/` GREEN; a llama.cpp-shaped fixture snapshot differs from the pre-change shape only by the additive `backend_type` key; `npm run build` GREEN; llama up/down event flow unchanged
 
 ## Workflow follow-up
 
