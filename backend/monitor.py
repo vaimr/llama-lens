@@ -34,11 +34,13 @@ HOST_SERIES = ("cpu", "mem_used", "mem_buff_cache", "swap_used",
 GPU_PREFIXES = ("gpu_util_", "gpu_mem_", "gpu_temp_", "gpu_power_")
 
 
-async def detect_backend_type(cfg: HostConfig) -> str:
+async def detect_backend_type(cfg: HostConfig) -> Optional[str]:
     """Одноразовый зонд GET {prefix}/health → тип бекенда (design D1).
 
-    JSON с "service": "basalt" → basalt; любой другой успешный ответ → llamacpp;
-    сбой зонда (ошибка соединения / non-2xx / не-JSON) → откат на llamacpp.
+    JSON с "service": "basalt" → basalt; любой другой definitive-ответ (2xx
+    JSON) → llamacpp; сбой зонда (ошибка соединения / non-2xx / не-JSON) →
+    None: результат НЕ кэшируется — вызывающий держит временный LlamaPoller
+    и повторяет зонд до definitive-ответа.
     Правило офлайна поллера (FAIL_OFFLINE последовательных сбоев) при этом
     применяется как обычно — зонд на него не влияет.
     """
@@ -51,9 +53,9 @@ async def detect_backend_type(cfg: HostConfig) -> str:
         resp.raise_for_status()
         data = resp.json()
     except Exception as e:
-        log.warning("[%s] зонд /health не удался (%s) → откат на llamacpp",
+        log.warning("[%s] зонд /health не удался (%s) → тип не определён",
                     cfg.id, e)
-        return "llamacpp"
+        return None
     finally:
         await client.aclose()
     if isinstance(data, dict) and data.get("service") == "basalt":
@@ -72,7 +74,8 @@ class HostMonitor:
         self.ssh = SshConnection(cfg.ssh, self.events, cfg.id)
         self.stats = HostStats(cfg.id)
         # Тип бекенда (design D1): явная конфигурация резолвится сразу;
-        # "auto" резолвится одноразовым зондом /health в start(), результат кэшируется.
+        # "auto" — зонд /health в start(): definitive-ответ кэшируется, сбой
+        # НЕ кэшируется (временный LlamaPoller + фоновый повторный зонд).
         self._backend_type: Optional[str] = None
         if cfg.llama.backend in ("llamacpp", "basalt"):
             self._backend_type = cfg.llama.backend
@@ -81,6 +84,10 @@ class HostMonitor:
         self.ssh_poller = SshPoller(cfg, self.ssh, self.diff, self.ring_host, self.events)
         self.log_poller = LogPoller(cfg, self.ssh, self.events, self.ring_llama)
         self._tasks: List[asyncio.Task] = []
+        # Отдельные хендлы: текущий поллер (после hot-swap — новый) и
+        # фоновый повторный зонд при нерезолвнутом auto-типе
+        self._llama_task: Optional[asyncio.Task] = None
+        self._reprobe_task: Optional[asyncio.Task] = None
         self._snapshot: Optional[Dict[str, Any]] = None
         self._stopped = False
         self._last_cmdline: Optional[str] = None
@@ -99,23 +106,78 @@ class HostMonitor:
     async def _resolve_backend(self) -> None:
         """Резолв типа бекенда + выбор поллера (design D1).
 
-        Явная конфигурация (llamacpp/basalt) — без зонда. auto — одноразовый
-        зонд GET /health; результат кэшируется на время жизни поллера
-        (повторного зонда нет).
+        Явная конфигурация (llamacpp/basalt) — без зонда. auto — зонд
+        GET /health: definitive-ответ (2xx JSON) кэшируется на время жизни
+        поллера; сбой зонда НЕ кэшируется — временный LlamaPoller продолжает
+        работать, фоновый цикл повторяет зонд до definitive-ответа.
         """
         if self._backend_type is not None:
             return  # кэш: явная конфигурация или предыдущая детекция
-        self._backend_type = await detect_backend_type(self.cfg)
-        self.events.backend_type = self._backend_type
+        result = await detect_backend_type(self.cfg)
+        if result is None:
+            # сбой зонда: тип не определён → временный поллер + повтор
+            if self._reprobe_task is None:
+                self._reprobe_task = asyncio.create_task(self._reprobe_loop())
+            return
+        self._apply_backend(result)
         self.llama = self._make_poller()
-        log.info("[%s] тип бекенда: %s", self.cfg.id, self._backend_type)
+
+    def _apply_backend(self, backend_type: str) -> None:
+        """Кэширует definitive-результат: тип + события + лог (design D1)."""
+        self._backend_type = backend_type
+        self.events.backend_type = backend_type
+        log.info("[%s] тип бекенда: %s", self.cfg.id, backend_type)
+
+    async def _reprobe_loop(self) -> None:
+        """Повторный зонд /health до definitive-ответа (сбой не кэшируется).
+
+        Период — cfg.llama.slow_interval. Definitive-ответ: кэш + события +
+        лог; basalt → hot-swap временного LlamaPoller на BasaltPoller.
+        Повторный сбой: warning первый раз, далее не чаще чем каждый 10-й
+        (анти-спам).
+        """
+        attempt = 0
+        while not self._stopped:
+            await asyncio.sleep(self.cfg.llama.slow_interval)
+            if self._stopped:
+                break
+            attempt += 1
+            result = await detect_backend_type(self.cfg)
+            if self._stopped:
+                break
+            if result is None:
+                if attempt == 1 or attempt % 10 == 0:
+                    log.warning("[%s] повторный зонд /health без ответа (попытка %d)",
+                                self.cfg.id, attempt)
+                continue
+            self._apply_backend(result)
+            if result == "basalt":
+                await self._swap_to_basalt()
+            return
+
+    async def _swap_to_basalt(self) -> None:
+        """Hot-swap временного LlamaPoller на BasaltPoller (definitive basalt).
+
+        Временный поллер останавливается, его таск гасится и дожидается
+        (return_exceptions=True — без утечек), таск нового поллера стартует
+        сразу. Если поллер ещё не запущен таском (start() не вызывался),
+        новый таск не создаётся — его стартует start().
+        """
+        old_task = self._llama_task
+        self.llama.stop()
+        self.llama = self._make_poller()
+        if old_task is not None:
+            self._llama_task = asyncio.create_task(self.llama.start())
+            await asyncio.gather(old_task, return_exceptions=True)
 
     # ------------------------------------------------------------------
     async def start(self) -> None:
         log.info("[%s] HostMonitor 启动", self.cfg.id)
         await self._resolve_backend()
+        # поллер-таск отдельно от _tasks: после hot-swap он заменяется,
+        # а _tasks хранит старый (погашенный) — stop() гасит текущий по хендлу
+        self._llama_task = asyncio.create_task(self.llama.start())
         self._tasks = [
-            asyncio.create_task(self.llama.start()),
             asyncio.create_task(self.ssh_poller.start()),
             asyncio.create_task(self.log_poller.start()),
             asyncio.create_task(self._tick_loop()),
@@ -123,13 +185,23 @@ class HostMonitor:
 
     async def stop(self) -> None:
         self._stopped = True
+        if self._reprobe_task is not None:
+            # сначала гасим повторный зонд и ждём: он мог создать новый
+            # поллер-таск — только после этого гасим текущий поллер
+            self._reprobe_task.cancel()
+            await asyncio.gather(self._reprobe_task, return_exceptions=True)
         self.llama.stop()
         self.ssh_poller.stop()
         self.log_poller.stop()
         for t in self._tasks:
             t.cancel()
+        if self._llama_task is not None:
+            self._llama_task.cancel()
         await self.ssh.close()
-        await asyncio.gather(*self._tasks, return_exceptions=True)
+        pending = list(self._tasks)
+        if self._llama_task is not None:
+            pending.append(self._llama_task)
+        await asyncio.gather(*pending, return_exceptions=True)
         self._tasks = []
 
     # ------------------------------------------------------------------
@@ -303,7 +375,8 @@ class HostMonitor:
                 "log": log_snap,
                 "slots": llama.get("slots", []),
                 "port": self.cfg.llama.port,
-                "backend_type": self._backend_type,
+                # до резолва детекции рапортим временный "llamacpp" (payload не None)
+                "backend_type": self._backend_type or "llamacpp",
             },
             "host_metrics": host_metrics,
             "events": self.events.list(50),

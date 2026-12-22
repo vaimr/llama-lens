@@ -18,7 +18,7 @@ The system SHALL accept an optional `backend` setting with values `auto`, `llama
 - **THEN** the config loads successfully and the host uses auto-detection
 
 ### Requirement: Auto-detection via /health service field
-When `backend` is `auto`, the system SHALL probe the server's `/health` endpoint once per connection cycle and SHALL classify a response containing `"service": "basalt"` as the basalt backend; any other successful response SHALL be classified as llama.cpp. The detection result SHALL be cached for the lifetime of the host's poller.
+When `backend` is `auto`, the system SHALL probe `/health` and classify a definitive 2xx JSON response containing `"service": "basalt"` as basalt; any other definitive response SHALL be classified as llama.cpp. Definitive results SHALL be cached for the poller lifetime. A failed probe (connection error, non-2xx, non-JSON) SHALL NOT be cached: the interim llama.cpp poller SHALL keep running and `/health` SHALL be re-probed every `llama.slow_interval` seconds until a definitive answer.
 
 #### Scenario: Basalt server detected
 - **WHEN** auto-detection probes a server whose `/health` returns a JSON object with `"service": "basalt"`
@@ -29,8 +29,14 @@ When `backend` is `auto`, the system SHALL probe the server's `/health` endpoint
 - **THEN** the host's backend type is recorded as llamacpp
 
 #### Scenario: Health probe unavailable
-- **WHEN** the `/health` probe fails (connection error or non-2xx) while `backend` is `auto`
-- **THEN** the host falls back to the llama.cpp poller, and the existing consecutive-failure offline rule still applies
+- **WHEN** the `/health` probe fails (connection error, non-2xx status, or non-JSON body) while `backend` is `auto`
+- **THEN** the failure is not cached, the host keeps the interim llama.cpp poller, and the existing consecutive-failure offline rule still applies
+
+#### Scenario: Probe failure retried until definitive
+- **WHEN** the initial `/health` probe fails while `backend` is `auto`
+- **THEN** the host runs the interim llama.cpp poller (payloads report the interim `llamacpp` backend type) and re-probes `/health` every `llama.slow_interval` seconds
+- **WHEN** a re-probe returns a basalt `/health` response
+- **THEN** the host switches to the basalt poller and caches the basalt result for the poller lifetime
 
 ### Requirement: Backend type exposed in API payloads
 The system SHALL include the resolved backend type in the per-host health payload (`/api/health`), the host overview snapshot served over REST and WebSocket, and each host entry of the portal summary (`/api/hosts`).

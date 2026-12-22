@@ -5,7 +5,7 @@
   "llama" и типы событий llama_up/llama_down сохранены (переименований нет);
 - portal_summary: каждая запись несут backend_type;
 - /api/health: каждая запись хоста несут backend_type рядом с llama_online;
-- auto до резолва: backend_type = None (фронтенд бейдж не рисует);
+- auto до резолва: backend_type = временный "llamacpp" (payload не несёт None);
 - события несут backend_type в info-payload (data), имена типов не меняются.
 
 Стиль — как в test_api_stats.py (реальный registry + TestClient).
@@ -99,11 +99,12 @@ def test_snapshot_llama_key_name_preserved():
     assert "backend" not in snap  # переименования нет
 
 
-def test_auto_unresolved_backend_type_is_none():
-    """auto до резолва тип неизвестен → None (фронтенд бейдж не рисует)."""
+def test_auto_unresolved_backend_type_reports_interim_llamacpp():
+    """auto до резолва: payload рапортит временный "llamacpp" (не None —
+    бейдж фронтенда всегда с типом; кэшированный резолв подменит значение)."""
     m = _monitor(backend="auto")
     snap = m.snapshot()
-    assert snap["llama"]["backend_type"] is None
+    assert snap["llama"]["backend_type"] == "llamacpp"
 
 
 # ---------------------------------------------------------------------------
