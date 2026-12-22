@@ -185,7 +185,7 @@ class EventDetector:
         if model_path != self._model_path:
             old = self._model_path
             self._model_path = model_path
-            self.emit(ts, "warn", "model_change", "模型变更: %s → %s" % (_short(old), _short(model_path)), data={"old": old, "new": new})
+            self.emit(ts, "warn", "model_change", "模型变更: %s → %s" % (_short(old), _short(model_path)), data={"old": old, "new": model_path})
 
     def llama_boot(self, ts: float, info: str) -> None:
         self.emit(ts, "info", "llama_boot", "llama 启动: " + info, data={"info": info})

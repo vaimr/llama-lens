@@ -1,0 +1,1 @@
+{"status": "ok", "max_context": 262144, "model": "qwen4-a3b-ud-q4_k_m-35b-rtx", "images": true, "api_key": false, "loaded": true, "loading": false, "service": "basalt", "percent": null, "swap": null}
