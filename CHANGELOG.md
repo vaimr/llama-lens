@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Basalt inference backend support** — llama-lens now monitors [basalt](https://github.com/jesdga95/basalt) servers alongside llama.cpp.
 - Config field `llama.backend` (`auto` | `llamacpp` | `basalt`, default `auto`): with `auto`, the backend type is detected by probing `/health` for the `"service": "basalt"` marker (llama.cpp's `/health` has no such field). A failed probe is not cached: the interim llama.cpp poller keeps running and the monitor re-probes every `llama.slow_interval` until a definitive answer, then hot-swaps to the basalt poller at runtime.
+- Config section `basalt:` — a normalized alias of `llama:` for basalt servers: same fields, `backend` fixed to `basalt`, so no `/health` probe or auto-detection is needed. Mutually exclusive with `llama:` (both present → config error); a `backend` key inside `basalt:` is rejected. `llama.backend` remains available as the explicit/legacy override.
 - New `BasaltPoller` (`backend/pollers/basalt_api.py`) that reads basalt's `/slots`, `/props`, and `/v1/models` endpoints and normalizes basalt slot fields into the existing per-host state contract. `/metrics` is deliberately not polled (large payload, overlaps SSH host metrics).
 - Additive payload key `backend_type` in `/api/health` host entries, the host overview snapshot `llama` dict, and portal `/api/hosts` entries.
 - Backend badge in the UI showing the resolved inference backend on the portal host card and the host detail view.
