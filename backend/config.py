@@ -85,7 +85,7 @@ class LlamaCfg:
     host: str
     port: int = 8080
     path: str = ""                # 可选 URL 前缀（如 "v1/llama"），留空则无前缀
-    interval: float = 1.0        # /health + /slots 轮询间隔（秒）
+    interval: float = 1.0        # /slots 轮询间隔（秒）
     slow_interval: float = 30.0  # /props + /v1/models 轮询间隔（秒）
     timeout: float = 3.0         # 单次请求超时
     backend: str = "auto"        # 推理后端类型：auto | llamacpp | basalt

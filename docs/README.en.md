@@ -167,7 +167,7 @@ cp config/hosts.example.yaml config/hosts.yaml
 | `ssh.interval` | no | Batch read-only command interval (seconds), default 2.0 |
 | `ssh.keepalive` / `ssh.timeout` | no | keepalive 15s / per-command timeout 15s |
 | `process.name` | no | Process name (`pgrep -x`), default llama-server |
-| `systemd_unit` | no | systemd unit name, default llama-server.service |
+| `systemd_unit` | no | systemd unit name; default empty (service state not collected); when set, used by `systemctl show` |
 | `log.source` | no | `journal` (systemd) or `file` (log file) |
 | `log.unit` | no | Unit name (used when source=journal), default llama-server |
 | `log.path` | conditional | Log file path (required when source=file) |
@@ -238,7 +238,7 @@ The panel collects from each monitored host over three channels (all read-only);
 **Four hard conditions (all adaptable via hosts.yaml; defaults shown)**
 
 1. **Process name matches `process.name`** (default `llama-server`): SSH collection uses `pgrep -x` exact match; when a process name exceeds 15 characters (the kernel truncates comm to 15 chars) it automatically falls back to cmdline argv[0] basename matching, so you can set the full name directly. If the binary is not called `llama-server` (e.g. `llama-server-turbo`), no rename is needed — set `process.name: llama-server-turbo` in hosts.yaml.
-2. **systemd unit name matches the config**: `systemd_unit` (default `llama-server.service`, used by `systemctl show` for service state) and `log.unit` (default `llama-server`, used by `journalctl -u` for logs). If the unit is not `llama-server.service` (e.g. `my-llama.service`), change both fields to the actual unit name.
+2. **systemd unit name matches the config**: `systemd_unit` (default empty = service state not collected; when set, used by `systemctl show`) and `log.unit` (default `llama-server`, used by `journalctl -u` for logs). If the unit is not `llama-server.service` (e.g. `my-llama.service`), change both fields to the actual unit name.
 3. **llama-server listens on an address:port reachable from the panel**: the panel connects to the API across hosts, so it needs `--host 0.0.0.0 --port 8080` (or a NIC address reachable from the panel), consistent with `llama.host`/`llama.port` in hosts.yaml. If llama-server is behind a reverse proxy with a path prefix, set `llama.path` accordingly.
 4. **Logs go to the journal, not redirected to a file**: systemd writes service stdout/stderr to the journal by default; `journalctl -u <unit>` reads it. If you must write to a file, use `log.source: file` + `log.path` (see end of this section).
 

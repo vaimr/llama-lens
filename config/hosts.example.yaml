@@ -19,7 +19,7 @@ hosts:
       port: 8080
       # path: v1/llama              # 可选：llama-server 反向代理后的 URL 前缀，
                                     # 最终 URL = http://<host>:<port>/<path>/v1/models 等；留空则保持 http://<host>:<port>/v1/models
-      interval: 1.0           # /health + /slots 轮询间隔（秒）
+      interval: 1.0           # /slots 轮询间隔（秒）
       slow_interval: 30.0     # /props + /v1/models 轮询间隔（秒）
       timeout: 3.0
       # backend: auto               # 推理后端类型：auto | llamacpp | basalt
@@ -70,8 +70,3 @@ hosts:
   #     password: ${AI_SSH_PASS}
   #   process:
   #     name: basalt             # 进程名（pgrep -x）
-  # mtp 阈值覆盖建议见文件末尾注释 ↓
-    # basalt 主机示例：实测 MTP 接受率约 55–75%，默认 inverted 阈值
-    # （warn 80 / danger 65）会误报，建议按主机覆盖（数值按草稿配置调整）：
-    # thresholds:
-    #   mtp: {warn: 60, danger: 45}

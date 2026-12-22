@@ -1,6 +1,6 @@
 """llama-server HTTP 采集器（LlamaPoller）。
 
-- /health + /slots 每 interval（默认 1s）轮询；/props + /v1/models 每 slow_interval（默认 30s）。
+- /slots 每 interval（默认 1s）轮询；/props + /v1/models 每 slow_interval（默认 30s）。
 - 每 slot 速度差分（n_decoded / n_prompt_tokens_processed），任务开始/结束事件。
 - 连续 3 次请求失败 → online=False + llama_down 事件；恢复 → llama_up。
 - 模型路径变化 → model_change 事件。

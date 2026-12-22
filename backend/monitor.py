@@ -264,21 +264,21 @@ class HostMonitor:
 
         # 模型合并：/props + /v1/models + 命令行(mmproj) + ls -l(体积)
         model = dict(llama.get("model") or {})
-        
+
         # flags из cmdline (нужен для process.flags)
         cmdline = (hm.get("process") or {}).get("cmdline", "") if isinstance(hm.get("process"), dict) else ""
         if cmdline != self._last_cmdline:
             self._last_cmdline = cmdline
             self._flags = parse_cmdline(cmdline)
         flags = self._flags
-        
+
         # 从 _model_paths 和 _mmproj_paths 获取 per-pid 信息
         # _model_paths: {pid: model_path}
         # _mmproj_paths: {pid: mmproj_path}
         model_paths = hm.get("_model_paths") or {}  # pid -> model path
         mmproj_paths = hm.get("_mmproj_paths") or {}  # pid -> mmproj path
         model_path = model.get("path", "")
-        
+
         # 通过 model.path 匹配 PID，然后取该 PID 的 mmproj
         if model_path:
             matched_pid = None
@@ -306,7 +306,7 @@ class HostMonitor:
                 if getattr(self, "_last_nomatch", None) != model_path:
                     self._last_nomatch = model_path
                     log.warning("[%s] model_path=%s not matched in model_paths=%s", self.cfg.id, model_path, list(model_paths.values()))
-        
+
         sizes = hm.get("_model_sizes") or {}
         if model.get("path") and model.get("path") in sizes:
             model["file_size"] = sizes[model["path"]]
@@ -326,7 +326,7 @@ class HostMonitor:
             process_list = process_raw
         else:
             process_list = []
-        
+
         if process_list and model_paths:
             # Нормализуем ключи model_paths в str для надёжного сравнения
             model_paths_str = {str(k): v for k, v in model_paths.items()}

@@ -167,7 +167,7 @@ cp config/hosts.example.yaml config/hosts.yaml
 | `ssh.interval` | нет | Интервал пакетных команд только для чтения (секунды), по умолчанию 2.0 |
 | `ssh.keepalive` / `ssh.timeout` | нет | keepalive 15 с / таймаут на команду 15 с |
 | `process.name` | нет | Имя процесса (`pgrep -x`), по умолчанию llama-server |
-| `systemd_unit` | нет | Имя юнита systemd, по умолчанию llama-server.service |
+| `systemd_unit` | нет | Имя юнита systemd; по умолчанию пусто (состояние службы не собирается); при задании используется `systemctl show` |
 | `log.source` | нет | `journal` (systemd) или `file` (файл журнала) |
 | `log.unit` | нет | Имя юнита (используется при source=journal), по умолчанию llama-server |
 | `log.path` | условно | Путь к файлу журнала (обязателен при source=file) |
@@ -238,7 +238,7 @@ hosts:
 **Четыре обязательных условия (все настраиваются через hosts.yaml; значения по умолчанию):**
 
 1. **Имя процесса совпадает с `process.name`** (по умолчанию `llama-server`): SSH-сбор использует точное совпадение `pgrep -x`; при превышении имени процесса 15 символов (ядро обрезает comm до 15 символов) автоматически происходит переход на сопоставление по argv[0] из cmdline, поэтому можно задать полное имя напрямую. Если бинарный файл не называется `llama-server` (например, `llama-server-turbo`), переименовывать не нужно — задайте `process.name: llama-server-turbo` в hosts.yaml.
-2. **Имя юнита systemd совпадает с конфигурацией**: `systemd_unit` (по умолчанию `llama-server.service`, используется `systemctl show` для состояния службы) и `log.unit` (по умолчанию `llama-server`, используется `journalctl -u` для логов). Если юнит не `llama-server.service` (например, `my-llama.service`), измените оба поля на фактическое имя юнита.
+2. **Имя юнита systemd совпадает с конфигурацией**: `systemd_unit` (по умолчанию пусто = состояние службы не собирается; при задании используется `systemctl show`) и `log.unit` (по умолчанию `llama-server`, используется `journalctl -u` для логов). Если юнит не `llama-server.service` (например, `my-llama.service`), измените оба поля на фактическое имя юнита.
 3. **llama-server слушает на адресе:порте, доступном с панели**: панель подключается к API между хостами, поэтому нужен `--host 0.0.0.0 --port 8080` (или адрес NIC, доступный с панели), согласованный с `llama.host`/`llama.port` в hosts.yaml. Если llama-server за обратным прокси с префиксом пути, укажите `llama.path`.
 4. **Логи идут в journal, а не перенаправлены в файл**: systemd записывает stdout/stderr службы в journal по умолчанию; `journalctl -u <unit>` считывает его. Если нужно писать в файл, используйте `log.source: file` + `log.path` (см. конец этого раздела).
 

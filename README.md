@@ -164,7 +164,7 @@ cp config/hosts.example.yaml config/hosts.yaml
 | `name` | 是 | 显示名称 |
 | `llama.host` / `llama.port` | 是 | llama-server 地址（支持 IPv6 字面量） |
 | `llama.path` | 否 | llama-server URL 前缀（反向代理场景），默认空 = `http://host:port/v1/models` |
-| `llama.interval` | 否 | /health + /slots 轮询间隔（秒），默认 1.0 |
+| `llama.interval` | 否 | /slots 轮询间隔（秒），默认 1.0 |
 | `llama.slow_interval` | 否 | /props + /v1/models 轮询间隔（秒），默认 30.0 |
 | `llama.timeout` | 否 | 单次请求超时（秒），默认 3.0 |
 | `basalt.*` | 二选一 | basalt 服务器专用区块，`llama:` 的规范化别名：字段相同，backend 固定为 basalt，无需 /health 探测；与 `llama:` 互斥，不能同时配置；`llama.backend` 仍保留为显式/旧式覆盖 |
@@ -174,7 +174,7 @@ cp config/hosts.example.yaml config/hosts.yaml
 | `ssh.interval` | 否 | 批量只读命令间隔（秒），默认 2.0 |
 | `ssh.keepalive` / `ssh.timeout` | 否 | keepalive 15s / 单条命令超时 15s |
 | `process.name` | 否 | 进程名（pgrep -x），默认 llama-server |
-| `systemd_unit` | 否 | systemd unit 名，默认 llama-server.service |
+| `systemd_unit` | 否 | systemd unit 名，默认空（不采集服务状态）；设置后供 `systemctl show` 采集 |
 | `log.source` | 否 | `journal`（systemd）或 `file`（日志文件） |
 | `log.unit` | 否 | unit 名（source=journal 时生效），默认 llama-server |
 | `log.path` | 条件 | 日志文件路径（source=file 时必填） |
@@ -246,7 +246,7 @@ hosts:
 **四个硬性条件（均可通过 hosts.yaml 配置适配，以下为默认值）**
 
 1. **进程名与 `process.name` 一致**（默认 `llama-server`）：SSH 采集用 `pgrep -x` 精确匹配；进程名超过 15 字符时（内核把 comm 截断到 15 字符）自动回退 cmdline argv[0] basename 匹配，直接设全名即可。二进制不叫 `llama-server`（如 `llama-server-turbo`）时无需改名，在 hosts.yaml 设 `process.name: llama-server-turbo` 即可。
-2. **systemd unit 名与配置一致**：`systemd_unit`（默认 `llama-server.service`，供 `systemctl show` 采集服务状态）与 `log.unit`（默认 `llama-server`，供 `journalctl -u` 采集日志）。unit 不叫 `llama-server.service`（如 `my-llama.service`）时，把这两个字段同步改为实际 unit 名。
+2. **systemd unit 名与配置一致**：`systemd_unit`（默认空 = 不采集服务状态，设置后供 `systemctl show` 采集）与 `log.unit`（默认 `llama-server`，供 `journalctl -u` 采集日志）。unit 不叫 `llama-server.service`（如 `my-llama.service`）时，把这两个字段同步改为实际 unit 名。
 3. **llama-server 监听面板可达的地址:端口**：面板跨主机直连 API，需 `--host 0.0.0.0 --port 8080`（或面板可达的网卡地址），与 hosts.yaml 的 `llama.host`/`llama.port` 一致。
 4. **日志进 journal，不要重定向到文件**：systemd 默认把服务 stdout/stderr 写入 journal，`journalctl -u <unit>` 即可读到；确需写文件时改用 `log.source: file` + `log.path`（见本节末尾）。
 
