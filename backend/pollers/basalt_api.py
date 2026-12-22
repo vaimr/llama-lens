@@ -20,17 +20,11 @@ import httpx
 from ..config import HostConfig
 from ..events import EventDetector
 from ..store import RingBuffer
+from ._url import base_url
 
 log = logging.getLogger("llamalens.basalt")
 
 FAIL_OFFLINE = 3  # 连续失败次数 → 判定离线
-
-
-def _base_url(host: str, port: int) -> str:
-    h = host
-    if ":" in h and not h.startswith("["):  # IPv6 字面量需要方括号
-        h = "[%s]" % h
-    return "http://%s:%d" % (h, port)
 
 
 def _as_int(v: Any) -> int:
@@ -119,7 +113,7 @@ class BasaltPoller:
                  self.cfg.id, host, port, self._prefix,
                  self.cfg.llama.interval, self.cfg.llama.slow_interval)
         self._client = httpx.AsyncClient(
-            base_url=_base_url(host, port),
+            base_url=base_url(host, port),
             timeout=self.cfg.llama.timeout,
         )
         last_slow = 0.0

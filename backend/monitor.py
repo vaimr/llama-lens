@@ -20,6 +20,7 @@ from .diff import DiffEngine
 from .llama_flags import parse_cmdline
 from .store import RingBuffer, downsample
 from .stats import HostStats, StatsStore, aggregate
+from .pollers._url import base_url
 from .pollers.basalt_api import BasaltPoller
 from .pollers.llama_api import LlamaPoller
 from .pollers.log_poller import LogPoller
@@ -43,10 +44,7 @@ async def detect_backend_type(cfg: HostConfig) -> str:
     """
     raw_path = cfg.llama.path
     prefix = "/" + raw_path if raw_path else ""
-    h = cfg.llama.host
-    if ":" in h and not h.startswith("["):  # IPv6-литерал требует скобок
-        h = "[%s]" % h
-    base = "http://%s:%d" % (h, cfg.llama.port)
+    base = base_url(cfg.llama.host, cfg.llama.port)
     client = httpx.AsyncClient(base_url=base, timeout=cfg.llama.timeout)
     try:
         resp = await client.get(prefix + "/health")
