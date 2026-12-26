@@ -2,9 +2,9 @@
 
 ## 1. Backend additive data
 
-- [ ] 1.1 Test-first: add backend tests for per-host session-best speed keys (running max of generation and prompt/prefill speed since monitor start), then implement tracking and expose additive overview keys (working names `session_best_gen_tps` / `session_best_prompt_tps`, settled against the current payload shape per design.md Open Questions); verify: new tests pass and the full backend suite is green.
-- [ ] 1.2 Test-first: add backend tests for basalt cached-token normalization per the delta spec (`prompt_tokens` 1000 + `reused` 400 → cached 400 / processed 600; `reused` null → cached unknown + processed = prompt_tokens), then emit `n_prompt_tokens_cache` alongside the existing `n_prompt_tokens_processed`; verify: new tests pass and the full backend suite is green.
-- [ ] 1.3 Expose session totals (requests served, prompt/generated token counts from HostStats) as additive overview keys if the payload does not already carry them; verify: API test asserts the keys and the full backend suite is green.
+- [x] 1.1 Test-first: add backend tests for per-host session-best speed keys (running max of generation and prompt/prefill speed since monitor start), then implement tracking and expose additive overview keys (working names `session_best_gen_tps` / `session_best_prompt_tps`, settled against the current payload shape per design.md Open Questions); verify: new tests pass and the full backend suite is green.
+- [x] 1.2 Test-first: add backend tests for basalt cached-token normalization per the delta spec (`prompt_tokens` 1000 + `reused` 400 → cached 400 / processed 600; `reused` null → cached unknown + processed = prompt_tokens), then emit `n_prompt_tokens_cache` alongside the existing `n_prompt_tokens_processed`; verify: new tests pass and the full backend suite is green.
+- [x] 1.3 Expose session totals (requests served, prompt/generated token counts from HostStats) as additive overview keys if the payload does not already carry them; verify: API test asserts the keys and the full backend suite is green.
 
 ## 2. Frontend hero presentation
 

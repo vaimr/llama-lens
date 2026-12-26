@@ -92,6 +92,9 @@ class HostMonitor:
         self._stopped = False
         self._last_cmdline: Optional[str] = None
         self._flags: Dict[str, Any] = {}
+        # Бегущие максимумы скоростей с момента старта монитора (design D-2)
+        self._session_best_gen: float = 0.0
+        self._session_best_prompt: float = 0.0
 
     def _make_poller(self):
         """Поллер API по резолвнутому типу бекенда (design D2).
@@ -262,6 +265,15 @@ class HostMonitor:
             (st.get("phase") == "prompt_processing" and st.get("prompt_speed_tps") is not None)
         )) else "api"
 
+        # Session-best: максимумы скоростей с момента старта монитора,
+        # только по онлайн-замерам (офлайн-значения не обновляют).
+        online = bool(llama.get("online"))
+        if online:
+            if gen is not None and gen > self._session_best_gen:
+                self._session_best_gen = float(gen)
+            if prompt is not None and prompt > self._session_best_prompt:
+                self._session_best_prompt = float(prompt)
+
         # 模型合并：/props + /v1/models + 命令行(mmproj) + ls -l(体积)
         model = dict(llama.get("model") or {})
 
@@ -371,6 +383,8 @@ class HostMonitor:
                 "model": model,
                 "gen_speed_tps": round(gen, 2),
                 "prompt_speed_tps": round(prompt, 2),
+                "session_best_gen_tps": round(self._session_best_gen, 2),
+                "session_best_prompt_tps": round(self._session_best_prompt, 2),
                 "speed_source": source,
                 "log": log_snap,
                 "slots": llama.get("slots", []),
@@ -380,6 +394,7 @@ class HostMonitor:
             },
             "host_metrics": host_metrics,
             "events": self.events.list(50),
+            "stats": self.stats.snapshot(),
         }
         snap["alerts"] = evaluate_alerts(self.cfg.thresholds, snap["llama"],
                                          host_metrics, log_snap)

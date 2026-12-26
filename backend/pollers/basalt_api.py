@@ -216,11 +216,16 @@ class BasaltPoller:
             item = dict(slot)  # нативные поля проходят дословно (как llama_api)
             item["n_decoded"] = generated
             item["n_prompt_tokens"] = prompt_tokens
-            # processed = prompt - reused (кеш); нет reused → processed=prompt (кэш читается нулём)
+            # processed = prompt - reused; нет reused → кэш неизвестен (None),
+            # processed = prompt (design D-4 / delta несёт n_prompt_tokens_cache)
             reused = slot.get("reused")
-            item["n_prompt_tokens_processed"] = (
-                max(0, prompt_tokens - _as_int(reused)) if reused is not None
-                else prompt_tokens)
+            if reused is not None:
+                cached = min(prompt_tokens, max(0, _as_int(reused)))
+                item["n_prompt_tokens_cache"] = cached
+                item["n_prompt_tokens_processed"] = max(0, prompt_tokens - cached)
+            else:
+                item["n_prompt_tokens_cache"] = None
+                item["n_prompt_tokens_processed"] = prompt_tokens
             item["id_task"] = st.task_id if processing else -1
             item["gen_speed_tps"] = round(st.gen_speed, 2)
             item["prompt_speed_tps"] = round(prompt_speed, 2)
