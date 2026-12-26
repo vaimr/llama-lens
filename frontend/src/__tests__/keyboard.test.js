@@ -3,7 +3,7 @@ import { nextTick } from 'vue'
 import { describe, it, expect, afterEach } from 'vitest'
 import EventFeed from '../components/EventFeed.vue'
 import {
-  isEditableTarget, shouldIgnoreShortcut, nextEventSelection
+  isEditableTarget, shouldIgnoreShortcut, nextEventSelection, shortcutAction
 } from '../keyboard'
 
 const EVENTS = [
@@ -80,5 +80,26 @@ describe('4.2 keyboard event-stream selection', () => {
     expect(wrapper.findAll('.feed-line.selected').length).toBe(0)
     input.blur()
     wrapper.unmount()
+  })
+
+  it('does not navigate the feed when a help overlay disables it', async () => {
+    const wrapper = mount(EventFeed, {
+      props: { events: EVENTS, enabled: false },
+      attachTo: document.body
+    })
+    dispatchKey('k')
+    await nextTick()
+    expect(wrapper.findAll('.feed-line.selected').length).toBe(0)
+    wrapper.unmount()
+  })
+
+  it('maps the expanded detail-view shortcut surface', () => {
+    expect(shortcutAction('?', { tabCount: 3 })).toEqual({ type: 'help' })
+    expect(shortcutAction('Escape')).toEqual({ type: 'escape' })
+    expect(shortcutAction('c')).toEqual({ type: 'copy' })
+    expect(shortcutAction('1', { tabCount: 3 })).toEqual({ type: 'tab', index: 0 })
+    expect(shortcutAction('3', { tabCount: 3 })).toEqual({ type: 'tab', index: 2 })
+    expect(shortcutAction('4', { tabCount: 3 })).toBeNull()
+    expect(shortcutAction('j', { tabCount: 3 })).toBeNull()
   })
 })

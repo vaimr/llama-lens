@@ -30,7 +30,8 @@ import { shouldIgnoreShortcut, nextEventSelection } from '../keyboard'
 
 const props = defineProps({
   events: { type: Array, default: () => [] },
-  fill: { type: Boolean, default: false } // 铺满父容器高度（任务区右卡）
+  fill: { type: Boolean, default: false }, // 铺满父容器高度（任务区右卡）
+  enabled: { type: Boolean, default: true } // help overlay open disables shortcuts behind it
 })
 
 const box = ref(null)
@@ -46,6 +47,7 @@ function focusStream() {
 }
 
 function onKeydown(e) {
+  if (!props.enabled) return
   if (e.key !== 'j' && e.key !== 'k') return
   if (e.ctrlKey || e.metaKey || e.altKey) return
   if (typeof document !== 'undefined' && shouldIgnoreShortcut(document.activeElement)) return

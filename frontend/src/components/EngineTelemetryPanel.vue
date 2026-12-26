@@ -109,62 +109,35 @@
           </tr>
         </tbody>
       </table>
-      <div v-else class="dim small">{{ t('enginePanel.queue_waiting', { n: queuedCount ?? 0 }) }}</div>
+      <div v-else-if="queuedCount !== null && queuedCount > 0" class="dim small">{{ t('enginePanel.queue_waiting', { n: queuedCount }) }}</div>
+      <div v-else class="dim small">{{ t('enginePanel.queue_empty') }}</div>
     </div>
 
     <div v-if="requests.length" class="block">
       <div class="block-title">{{ t('enginePanel.recent_requests') }}</div>
-      <div class="tbl-wrap">
-        <table class="req-tbl">
-          <thead>
-            <tr>
-              <th>{{ t('enginePanel.th_time') }}</th>
-              <th>{{ t('enginePanel.th_id') }}</th>
-              <th>{{ t('enginePanel.th_slot') }}</th>
-              <th>{{ t('enginePanel.th_endpoint') }}</th>
-              <th class="num">{{ t('enginePanel.th_duration') }}</th>
-              <th v-if="showPrompt" class="num">{{ t('enginePanel.th_prompt') }}</th>
-              <th v-if="showHit" class="num">{{ t('enginePanel.th_cache') }}</th>
-              <th v-if="showPrefill" class="num">{{ t('enginePanel.th_prefill') }}</th>
-              <th v-if="showTtft" class="num">{{ t('enginePanel.th_ttft') }}</th>
-              <th class="num">{{ t('enginePanel.th_output') }}</th>
-              <th class="num">{{ t('enginePanel.th_rate') }}</th>
-              <th v-if="showDraft" class="num">{{ t('enginePanel.th_draft') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(r, i) in requests" :key="r.id || i">
-              <td class="mono">{{ isNum(r.time) ? fmtTimeShort(r.time) : '—' }}</td>
-              <td class="mono">{{ r.id || '—' }}</td>
-              <td class="mono dim">{{ slotLabel(r.slot) }}</td>
-              <td class="mono">{{ endpointText(r.path) }}</td>
-              <td class="num mono">{{ isNum(r.duration_s) ? Number(r.duration_s).toFixed(1) + ' s' : '—' }}</td>
-              <td v-if="showPrompt" class="num mono" :title="isNum(r.prompt_tokens) ? fmtNum(r.prompt_tokens) : ''">{{ isNum(r.prompt_tokens) ? fmtTokens(r.prompt_tokens) : '—' }}</td>
-              <td v-if="showHit" class="num mono">{{ hitText(r) }}</td>
-              <td v-if="showPrefill" class="num mono">{{ prefillText(r) }}</td>
-              <td v-if="showTtft" class="num mono">{{ isNum(r.ttft_s) ? Number(r.ttft_s).toFixed(2) + ' s' : '—' }}</td>
-              <td class="num mono">{{ isNum(r.output_tokens) ? fmtTokens(r.output_tokens) : '—' }}</td>
-              <td class="num mono">{{ isNum(r.decode_tok_s) ? Number(r.decode_tok_s).toFixed(1) : '—' }}</td>
-              <td v-if="showDraft" class="num mono">{{ draftText(r) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <RequestExplorer
+        :requests="requests"
+        :selected-id="selectedRequestId"
+        @update:selected-id="$emit('update:selectedRequestId', $event)"
+      />
     </div>
   </div>
 </template>
 
 <script setup>
 import { computed } from 'vue'
-import { fmtNum, fmtTokens, fmtBytes, fmtDuration, fmtTimeShort } from '../utils'
+import { fmtNum, fmtTokens, fmtBytes, fmtDuration } from '../utils'
 import { t } from '../i18n'
+import RequestExplorer from './RequestExplorer.vue'
 
 const props = defineProps({
   status: { type: Object, default: () => ({}) },
   telemetry: { type: Object, default: () => ({}) },
   modelStatus: { type: String, default: '' },
-  now: { type: Number, default: 0 }
+  now: { type: Number, default: 0 },
+  selectedRequestId: { type: String, default: '' }
 })
+const emit = defineEmits(['update:selectedRequestId'])
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v)
 const nonEmpty = (o) => !!(o && typeof o === 'object' && Object.keys(o).length > 0)
@@ -362,36 +335,14 @@ const queuedCount = computed(() => {
   return null
 })
 const queueRows = computed(() => (Array.isArray(live.value.queue) ? live.value.queue : []))
-const showQueue = computed(() => queueRows.value.length > 0 || (isNum(queuedCount.value) && queuedCount.value > 0))
+// Show the queue block only when the API actually reported queue state:
+// a numeric depth or a queue array. Absent live data stays hidden.
+const queueKnown = computed(() =>
+  isNum(queuedCount.value) || Array.isArray(live.value.queue)
+)
+const showQueue = computed(() => queueRows.value.length > 0 || queueKnown.value)
 
 const requests = computed(() => (Array.isArray(tm.value.requests) ? tm.value.requests : []))
-const showPrompt = computed(() => requests.value.some((r) => isNum(r.prompt_tokens)))
-const showHit = computed(() => requests.value.some((r) => isNum(r.reused) && isNum(r.prompt_tokens) && r.prompt_tokens > 0))
-const showTtft = computed(() => requests.value.some((r) => isNum(r.ttft_s)))
-const showDraft = computed(() => requests.value.some((r) => isNum(r.drafts_offered) && r.drafts_offered > 0 && isNum(r.drafts_accepted)))
-const readRate = (r) => {
-  if (!r || !isNum(r.prompt_tokens) || !isNum(r.reused) || !isNum(r.prompt_ms) || r.prompt_ms <= 0) return null
-  const read = Math.max(0, r.prompt_tokens - Math.min(r.reused, r.prompt_tokens))
-  if (read <= 0) return null
-  return read / (r.prompt_ms / 1000)
-}
-const showPrefill = computed(() => requests.value.some((r) => readRate(r) !== null))
-
-const slotLabel = (slot) => (isNum(slot) ? t('enginePanel.slot_n', { n: slot + 1 }) : '—')
-const endpointText = (path) => (path ? String(path).replace(/^\/v1\//, '') : '—')
-const hitText = (r) => {
-  if (!isNum(r.reused) || !isNum(r.prompt_tokens) || r.prompt_tokens <= 0) return '—'
-  return `${Math.round(r.reused / r.prompt_tokens * 100)}%`
-}
-const prefillText = (r) => {
-  const rate = readRate(r)
-  if (rate === null) return '—'
-  return fmtTokens(rate)
-}
-const draftText = (r) => {
-  if (!isNum(r.drafts_offered) || r.drafts_offered <= 0 || !isNum(r.drafts_accepted)) return '—'
-  return `${Math.round(r.drafts_accepted / r.drafts_offered * 100)}%`
-}
 </script>
 
 <style scoped>

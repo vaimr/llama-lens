@@ -104,12 +104,20 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.gcard { padding: 10px 12px 8px; display: flex; flex-direction: column; min-width: 0; }
-.gcard-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 4px; }
+.gcard {
+  padding: 14px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--card-bg) 88%, transparent), var(--card-bg) 72%);
+}
+.gcard-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 0 4px; min-width: 0; }
 .gcard-title {
-  font-size: 11px;
-  color: var(--text-dim);
-  letter-spacing: 1px;
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--text-faint);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   flex: none;
 }
 .gcard-sub {
@@ -119,25 +127,33 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  opacity: 0.88;
 }
-.gcard-body { position: relative; height: 118px; }
+.gcard-body { position: relative; height: clamp(132px, 11vw, 164px); }
 .gcard-chart { width: 100%; height: 100%; }
 .gcard-center {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: 4px;
   display: flex;
   align-items: baseline;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
   pointer-events: none;
 }
-.gcard-center .val { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1; }
-.lv-danger .val { text-shadow: 0 0 12px rgba(255, 59, 92, 0.5); }
-.lv-warn .val { text-shadow: 0 0 12px rgba(255, 197, 61, 0.4); }
+.gcard-center .val {
+  font-size: clamp(28px, 2.1vw, 42px);
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+.lv-danger .val { text-shadow: 0 0 12px color-mix(in srgb, var(--red) 30%, transparent); }
+.lv-warn .val { text-shadow: 0 0 12px color-mix(in srgb, var(--amber) 26%, transparent); }
 .gcard-center .unit { font-size: 10px; color: var(--text-faint); }
-.gcard-spark { width: 100%; height: 20px; margin-top: 2px; }
+.gcard-spark { width: 100%; height: 20px; margin-top: 2px; opacity: 0.9; }
 .gcard-foot {
   font-size: 10px;
   color: var(--text-faint);

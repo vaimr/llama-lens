@@ -17,6 +17,15 @@
 
     <div v-if="!llamaOnline && !sshOk" class="banner-danger">{{ t('hostDetail.unreachable') }}</div>
 
+    <DetailTabs
+      v-if="snap"
+      ref="tabsRef"
+      :tabs="tabDefs"
+      :active="activeTab"
+      :aria-label="t('hostDetail.sections')"
+      @select="selectTab"
+    />
+
     <main class="content">
       <!-- 首次加载骨架 -->
       <template v-if="!snap">
@@ -27,7 +36,7 @@
 
       <template v-else>
         <!-- ============ 实时总览区 ============ -->
-        <section>
+        <section id="overview" class="hero-section">
           <div class="section-title">{{ t('hostDetail.overview') }}</div>
           <div class="gauge-row">
             <BarCard
@@ -75,10 +84,15 @@
               :zone-colors="mtpZoneColors"
             />
           </div>
+          <LastRequestBar
+            :telemetry="engineTelemetry"
+            :log="llama.log"
+            :now="snap.ts"
+          />
         </section>
 
         <!-- ============ GPU 区 ============ -->
-        <section>
+        <section id="gpu">
           <div class="section-title">{{ t('hostDetail.gpu') }}</div>
           <div v-if="sshOk" class="gpu-grid" :class="{ single: gpus.length <= 1 }">
             <GpuPanel v-for="g in gpus" :key="g.index" :gpu="g" :alerts="alerts" />
@@ -87,7 +101,7 @@
         </section>
 
         <!-- ============ 实时生成任务区 ============ -->
-        <section>
+        <section id="tasks">
           <div class="section-title">{{ t('hostDetail.live_tasks') }}</div>
           <div class="task-row">
             <LlamaStateCard
@@ -99,12 +113,12 @@
               :backend-type="backendType"
               :speed-source="llama.speed_source || ''"
             />
-            <EventFeed ref="eventFeedRef" :events="events" fill />
+            <EventFeed ref="eventFeedRef" :events="events" :enabled="!helpOpen" fill />
           </div>
         </section>
 
         <!-- ============ 系统区 ============ -->
-        <section>
+        <section id="system">
           <div class="section-title">{{ t('hostDetail.system_resources') }}</div>
           <template v-if="sshOk">
             <div class="sys-grid">
@@ -120,7 +134,7 @@
         </section>
 
         <!-- ============ 模型与 Slot 区 ============ -->
-        <section>
+        <section id="model">
           <div class="section-title">{{ t('hostDetail.model_and_slots') }}</div>
           <div class="model-grid">
             <ModelInfoCard :model="model" />
@@ -129,18 +143,20 @@
         </section>
 
         <!-- ============ 引擎与遥测区（仅后端提供时显示） ============ -->
-        <section v-if="hasEngineData">
+        <section id="engine" v-if="hasEngineData">
           <div class="section-title">{{ t('hostDetail.engine_status') }}</div>
           <EngineTelemetryPanel
             :status="engineStatus"
             :telemetry="engineTelemetry"
             :model-status="model.status || ''"
             :now="snap.ts"
+            :selected-request-id="selectedRequestId"
+            @update:selectedRequestId="selectedRequestId = $event"
           />
         </section>
 
         <!-- ============ 进程区 ============ -->
-        <section>
+        <section id="processes">
           <div class="section-title">{{ t('hostDetail.processes') }}</div>
           <template v-if="sshOk">
             <div class="proc-grid">
@@ -155,7 +171,7 @@
         </section>
 
         <!-- ============ 趋势区 ============ -->
-        <section>
+        <section id="trends">
           <div class="section-title trend-title-row">
             {{ t('hostDetail.trends') }}
             <span class="win-switch mono">
@@ -187,7 +203,15 @@
       v-if="snap"
       :events="events"
       :stats="snap.stats || null"
+      :tab-count="tabDefs.length"
       @focus-events="focusEvents"
+      @show-help="helpOpen = true"
+    />
+
+    <ShortcutHelp
+      :open="helpOpen"
+      :tab-count="tabDefs.length"
+      @close="helpOpen = false"
     />
 
     <div v-if="mode === 'paused'" class="paused-watermark"><span>{{ t('hostDetail.paused') }}</span></div>
@@ -195,19 +219,22 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { api } from '../api'
 import { useHostStream } from '../stream'
 import { totalSpeed as globalSpeed } from '../speed'
 import { fmtNum, fmtClock, fmtTokens, fmtDuration, alertLevel } from '../utils'
 import { chartTheme } from '../theme'
+import { copyText } from '../clipboard'
 import {
   composeSpeedQualifiers, speedHeatColor, anySlotProcessing
 } from '../presentation'
 import { createSparkMemo } from '../microchart'
 import TopBar from '../components/TopBar.vue'
+import DetailTabs from '../components/DetailTabs.vue'
 import BarCard from '../components/BarCard.vue'
 import GaugeCard from '../components/GaugeCard.vue'
+import LastRequestBar from '../components/LastRequestBar.vue'
 import LlamaStateCard from '../components/LlamaStateCard.vue'
 import GpuPanel from '../components/GpuPanel.vue'
 import CpuPanel from '../components/CpuPanel.vue'
@@ -222,6 +249,8 @@ import SlotTable from '../components/SlotTable.vue'
 import TrendChart from '../components/TrendChart.vue'
 import EventFeed from '../components/EventFeed.vue'
 import DetailFooter from '../components/DetailFooter.vue'
+import ShortcutHelp from '../components/ShortcutHelp.vue'
+import { shortcutAction, shouldIgnoreShortcut } from '../keyboard'
 import { t } from '../i18n'
 
 const props = defineProps({ id: { type: String, required: true } })
@@ -229,6 +258,10 @@ const props = defineProps({ id: { type: String, required: true } })
 const { snapshot, connected, degraded, mode, setMode } = useHostStream(props.id)
 const snap = computed(() => snapshot.value)
 const eventFeedRef = ref(null)
+const tabsRef = ref(null)
+const activeTab = ref('overview')
+const helpOpen = ref(false)
+const selectedRequestId = ref('')
 
 function focusEvents() {
   const feed = eventFeedRef.value
@@ -414,6 +447,111 @@ const service = computed(() => hm.value.service || {})
 const topCpu = computed(() => (hm.value.top && hm.value.top.cpu) || [])
 const topMem = computed(() => (hm.value.top && hm.value.top.mem) || [])
 const slots = computed(() => llama.value.slots || [])
+
+// ---------------- sticky section navigation ----------------
+const activeTaskCount = computed(() => {
+  if (!Array.isArray(slots.value)) return null
+  return slots.value.filter((s) => s && s.is_processing).length
+})
+const tabDefs = computed(() => {
+  const defs = [{ id: 'overview', label: t('hostDetail.overview') }]
+  const tasksCount = activeTaskCount.value
+  const modelCount = Array.isArray(slots.value) && slots.value.length ? slots.value.length : null
+  const engineRequests = Array.isArray(engineTelemetry.value.requests) ? engineTelemetry.value.requests.length : null
+  if (tasksCount !== null) defs.push({ id: 'tasks', label: t('hostDetail.live_tasks'), count: tasksCount })
+  if (modelCount !== null) defs.push({ id: 'model', label: t('hostDetail.model_and_slots'), count: modelCount })
+  if (hasEngineData.value) defs.push({ id: 'engine', label: t('hostDetail.engine_status'), count: engineRequests })
+  if (gpus.value.length) defs.push({ id: 'gpu', label: t('hostDetail.gpu'), count: gpus.value.length })
+  defs.push({ id: 'system', label: t('hostDetail.system_resources') })
+  if (process.value.length) defs.push({ id: 'processes', label: t('hostDetail.processes'), count: process.value.length })
+  defs.push({ id: 'trends', label: t('hostDetail.trends') })
+  return defs
+})
+
+function stickyOffset() {
+  const el = tabsRef.value && tabsRef.value.$el
+  if (el && typeof el.getBoundingClientRect === 'function') {
+    const r = el.getBoundingClientRect()
+    if (r.height > 0) return r.bottom + 8
+  }
+  return 96
+}
+
+function scrollToSection(id) {
+  activeTab.value = id
+  if (typeof document === 'undefined' || typeof window === 'undefined') return
+  const el = document.getElementById(id)
+  if (!el || typeof window.scrollTo !== 'function') return
+  const y = el.getBoundingClientRect().top + window.scrollY - stickyOffset()
+  window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' })
+}
+
+function selectTab(id) {
+  scrollToSection(id)
+}
+
+function updateActiveTabFromScroll() {
+  if (typeof document === 'undefined' || !snap.value) return
+  const offset = stickyOffset()
+  const visible = tabDefs.value.filter((tab) => document.getElementById(tab.id))
+  if (!visible.length) return
+  let found = visible[0].id
+  for (const tab of visible) {
+    const el = document.getElementById(tab.id)
+    if (el && el.getBoundingClientRect().top <= offset + 4) found = tab.id
+  }
+  activeTab.value = found
+}
+
+let navRaf = null
+function handleNavScroll() {
+  if (typeof requestAnimationFrame !== 'function') {
+    updateActiveTabFromScroll()
+    return
+  }
+  if (navRaf !== null) return
+  navRaf = requestAnimationFrame(() => {
+    navRaf = null
+    updateActiveTabFromScroll()
+  })
+}
+
+function onGlobalKeydown(e) {
+  if (typeof document !== 'undefined' && shouldIgnoreShortcut(document.activeElement)) return
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  const action = shortcutAction(e.key, { tabCount: tabDefs.value.length })
+  if (!action) return
+  if (action.type === 'help') {
+    helpOpen.value = !helpOpen.value
+    e.preventDefault()
+    return
+  }
+  if (action.type === 'escape') {
+    if (helpOpen.value) {
+      helpOpen.value = false
+      e.preventDefault()
+    }
+    return
+  }
+  if (helpOpen.value) return
+  if (action.type === 'tab') {
+    const tab = tabDefs.value[action.index]
+    if (tab) {
+      selectTab(tab.id)
+      e.preventDefault()
+    }
+    return
+  }
+  if (action.type === 'copy') {
+    const value = selectedRequestId.value || modelPath.value
+    if (value) copyText(value).catch(() => {})
+    e.preventDefault()
+  }
+}
+
+watch(tabDefs, (defs) => {
+  if (!defs.some((d) => d.id === activeTab.value)) activeTab.value = 'overview'
+})
 
 const topStats = computed(() => {
   const s = snap.value
@@ -616,12 +754,25 @@ const sparkPrompt = computed(() => promptSparkMemo(rawSeries('prompt_speed')))
 onMounted(() => {
   loadHistory()
   histTimer = setInterval(loadHistory, 5000)
-  document.addEventListener('visibilitychange', onVisibilityChange)
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibilityChange)
+  if (typeof window !== 'undefined') {
+    window.addEventListener('keydown', onGlobalKeydown)
+    window.addEventListener('scroll', handleNavScroll, { passive: true })
+    window.addEventListener('resize', handleNavScroll)
+  }
+  nextTick(updateActiveTabFromScroll)
 })
 watch(winS, loadHistory)
 onBeforeUnmount(() => {
   if (histTimer) clearInterval(histTimer)
-  document.removeEventListener('visibilitychange', onVisibilityChange)
+  if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityChange)
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('keydown', onGlobalKeydown)
+    window.removeEventListener('scroll', handleNavScroll)
+    window.removeEventListener('resize', handleNavScroll)
+  }
+  if (navRaf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(navRaf)
+  navRaf = null
 })
 </script>
 
@@ -630,22 +781,25 @@ onBeforeUnmount(() => {
   padding: 18px 24px 40px;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 24px;
+}
+.hero-section {
+  scroll-margin-top: 116px;
 }
 .banner-danger {
   margin: 14px 24px 0;
   padding: 10px 16px;
   border-radius: 8px;
-  background: rgba(255, 59, 92, 0.12);
-  border: 1px solid rgba(255, 59, 92, 0.5);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--red) 40%, transparent);
   color: var(--red);
   font-weight: 600;
   text-align: center;
-  animation: dangerPulse 1.2s infinite;
+  animation: dangerPulse 1.6s ease-in-out infinite;
 }
 .gauge-row {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 .task-row {
@@ -683,7 +837,7 @@ onBeforeUnmount(() => {
 .win-switch { display: inline-flex; gap: 4px; margin-left: auto; }
 .win-switch button {
   background: transparent;
-  border: 1px solid var(--card-border);
+  border: 1px solid var(--hairline, var(--card-border));
   color: var(--text-dim);
   font-size: 11px;
   padding: 2px 10px;
@@ -691,9 +845,9 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .win-switch button.on {
-  color: var(--cyan);
-  border-color: rgba(0, 229, 255, 0.5);
-  background: rgba(0, 229, 255, 0.08);
+  color: var(--accent, var(--cyan));
+  border-color: var(--accent-border, var(--cyan));
+  background: var(--accent-soft, transparent);
 }
 .trend-grid {
   display: grid;
@@ -706,14 +860,14 @@ onBeforeUnmount(() => {
   letter-spacing: 2px;
   color: var(--text-faint);
   padding: 0 4px;
-  border-bottom: 1px solid rgba(143, 163, 200, 0.12);
+  border-bottom: 1px solid var(--hairline, rgba(143, 163, 200, 0.12));
 }
 .trend-group:first-child { margin-top: -4px; }
 @media (max-width: 1500px) {
   .gpu-grid { grid-template-columns: 1fr; }
   .model-grid { grid-template-columns: 1fr; }
   .proc-grid { grid-template-columns: 1fr; }
-  .gauge-row { grid-template-columns: repeat(2, 1fr); }
+  .gauge-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .task-row { grid-template-columns: 1fr; }
 }
 @media (max-width: 1100px) {
@@ -721,6 +875,9 @@ onBeforeUnmount(() => {
   .trend-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
-  .gauge-row { grid-template-columns: 1fr; }
+  .content { padding: 12px 12px 36px; gap: 18px; }
+  .hero-section { scroll-margin-top: 104px; }
+  .gauge-row { grid-template-columns: 1fr; gap: 10px; }
+  .banner-danger { margin: 12px 12px 0; }
 }
 </style>

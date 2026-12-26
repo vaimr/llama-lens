@@ -56,4 +56,24 @@ describe('4.1 footer ticker and totals', () => {
     })
     expect(wrapper.find('.totals').exists()).toBe(false)
   })
+
+  it('renders an expanded keyboard legend and emits help requests', async () => {
+    const wrapper = mount(DetailFooter, {
+      props: { events: EVENTS, stats: null, tabCount: 3 }
+    })
+    const keys = wrapper.find('.footer-keys')
+    expect(keys.text()).toContain('j k navigate')
+    expect(keys.text()).toContain('1–3 sections')
+    expect(keys.text()).toContain('c copy')
+    expect(keys.text()).toContain('? help')
+    await keys.find('button').trigger('click')
+    expect(wrapper.emitted('show-help')).toHaveLength(1)
+  })
+
+  it('hides numbered section hints when no tabs are available', () => {
+    const wrapper = mount(DetailFooter, {
+      props: { events: EVENTS, stats: null, tabCount: 0 }
+    })
+    expect(wrapper.find('.footer-keys').text()).not.toContain('sections')
+  })
 })

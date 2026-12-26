@@ -109,6 +109,42 @@ describe('basalt engine/telemetry panel', () => {
     expect(zh.text()).toContain('引擎')
     expect(zh.text()).toContain('启动以来总计')
   })
+
+  it('renders recent requests as a master-detail explorer', () => {
+    const wrapper = mount(EngineTelemetryPanel, {
+      props: { status: STATUS, telemetry: TELEMETRY, now: 1700004000 }
+    })
+    expect(wrapper.find('.re-search').exists()).toBe(true)
+    expect(wrapper.find('.re-detail').exists()).toBe(true)
+    expect(wrapper.emitted('update:selectedRequestId')).toBeTruthy()
+    expect(wrapper.emitted('update:selectedRequestId').at(-1)).toEqual(['r_3'])
+    const detail = wrapper.find('.re-detail').text()
+    expect(detail).toContain('r_3')
+    expect(detail).toContain('TTFT')
+    expect(detail).toContain('Draft acceptance')
+  })
+
+  it('shows explicit queue emptiness only when the API reports queue state', () => {
+    const hidden = mount(EngineTelemetryPanel, {
+      props: { status: { engine: '0.10.0' }, telemetry: { live: {} } }
+    })
+    expect(hidden.text()).not.toContain('Queue')
+    const empty = mount(EngineTelemetryPanel, {
+      props: {
+        status: { engine: '0.10.0', concurrency: { queued: 0 } },
+        telemetry: { live: { queued: 0 } }
+      }
+    })
+    expect(empty.text()).toContain('Queue is empty')
+  })
+
+  it('does not render request explorer controls when requests are absent', () => {
+    const wrapper = mount(EngineTelemetryPanel, {
+      props: { status: STATUS, telemetry: { totals: TELEMETRY.totals, live: { queued: 0 } } }
+    })
+    expect(wrapper.find('.re-search').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Recent Requests')
+  })
 })
 
 describe('model card backend capability enrichment', () => {

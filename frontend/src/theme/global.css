@@ -14,6 +14,13 @@
   --grid-line: rgba(0, 229, 255, 0.04);
   --chart-grid: rgba(143, 163, 200, 0.12);
   --chrome-top: 0px; /* 终端主题窗口标题栏高度，其余主题无 */
+  /* Restrained accent / separator tokens. Themes override --amber and
+     --card-border; color-mix() derives soft fills and glow from those tokens. */
+  --accent: var(--amber);
+  --accent-soft: color-mix(in srgb, var(--amber) 10%, transparent);
+  --accent-border: color-mix(in srgb, var(--amber) 34%, transparent);
+  --hairline: color-mix(in srgb, var(--card-border) 58%, transparent);
+  --hairline-strong: color-mix(in srgb, var(--card-border) 82%, transparent);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -60,29 +67,29 @@ a:hover { text-decoration: underline; }
 /* ---------------- 玻璃卡片 ---------------- */
 .glass {
   background: var(--card-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--card-border);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--hairline, var(--card-border));
   border-radius: 10px;
   transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
 }
 .glass-hover:hover {
-  border-color: var(--card-border-hover);
+  border-color: var(--accent-border, var(--card-border-hover));
   transform: translateY(-1px);
-  box-shadow: 0 0 12px rgba(0, 229, 255, 0.18);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 /* ---------------- 阈值飘红 ---------------- */
 .lv-warn { color: var(--amber) !important; }
 .lv-danger { color: var(--red) !important; }
-.card-warn { border-color: rgba(255, 197, 61, 0.4) !important; }
+.card-warn { border-color: var(--accent-border, var(--amber)) !important; }
 .card-danger {
-  border-color: rgba(255, 59, 92, 0.6) !important;
-  animation: dangerPulse 1.2s infinite;
+  border-color: color-mix(in srgb, var(--red) 55%, transparent) !important;
+  animation: dangerPulse 1.6s ease-in-out infinite;
 }
 @keyframes dangerPulse {
-  0%, 100% { box-shadow: 0 0 16px rgba(255, 59, 92, 0.5); }
-  50% { box-shadow: 0 0 5px rgba(255, 59, 92, 0.2); }
+  0%, 100% { box-shadow: 0 0 10px color-mix(in srgb, var(--red) 30%, transparent); }
+  50% { box-shadow: 0 0 2px color-mix(in srgb, var(--red) 12%, transparent); }
 }
 
 /* ---------------- 状态点 ---------------- */
@@ -93,13 +100,13 @@ a:hover { text-decoration: underline; }
   display: inline-block;
   flex: none;
 }
-.dot.online { background: var(--green); box-shadow: 0 0 8px var(--green); animation: dotPulse 1.5s infinite; }
-.dot.offline { background: var(--red); box-shadow: 0 0 8px var(--red); }
-.dot.warn { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+.dot.online { background: var(--green); animation: dotPulse 2s ease-in-out infinite; }
+.dot.offline { background: var(--red); }
+.dot.warn { background: var(--accent); }
 .dot.gray { background: var(--text-faint); }
 @keyframes dotPulse {
-  0% { box-shadow: 0 0 0 0 rgba(0, 255, 157, 0.55); }
-  100% { box-shadow: 0 0 0 8px rgba(0, 255, 157, 0); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--green) 35%, transparent); }
+  100% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--green) 0%, transparent); }
 }
 
 /* ---------------- 徽章 ---------------- */
@@ -134,16 +141,17 @@ a:hover { text-decoration: underline; }
   background-size: calc(100% / (var(--pct) / 100)) 100%;
   background-repeat: no-repeat;
   transition: width 0.3s ease;
-  box-shadow: 0 0 6px rgba(0, 229, 255, 0.5);
+  box-shadow: none;
 }
-.bar > i.warn { box-shadow: 0 0 6px rgba(255, 197, 61, 0.5); }
-.bar > i.danger { box-shadow: 0 0 6px rgba(255, 59, 92, 0.5); }
-.bar > i.green { background: var(--green); box-shadow: 0 0 6px rgba(0, 255, 157, 0.5); }
+.bar > i.warn { box-shadow: none; }
+.bar > i.danger { box-shadow: none; }
+.bar > i.green { background: var(--green); box-shadow: none; }
 
 /* ---------------- 通用布局 ---------------- */
 .section-title {
-  font-size: 12px;
-  letter-spacing: 2px;
+  font-size: 11px;
+  letter-spacing: 1.8px;
+  font-weight: 400;
   color: var(--text-dim);
   text-transform: uppercase;
   margin-bottom: 10px;
@@ -153,10 +161,10 @@ a:hover { text-decoration: underline; }
 }
 .section-title::before {
   content: '';
-  width: 3px;
+  width: 2px;
   height: 12px;
-  background: var(--cyan);
-  box-shadow: 0 0 6px var(--cyan);
+  background: var(--accent);
+  box-shadow: none;
   border-radius: 2px;
 }
 

@@ -157,9 +157,23 @@ const footText = computed(() => {
 </script>
 
 <style scoped>
-.barcard { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.barcard-head { display: flex; align-items: center; gap: 8px; }
-.barcard-title { font-size: 11px; color: var(--text-dim); letter-spacing: 1px; flex: none; }
+.barcard {
+  padding: 14px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--card-bg) 88%, transparent), var(--card-bg) 72%);
+}
+.barcard-head { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.barcard-title {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--text-faint);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  flex: none;
+}
 .barcard-sub {
   font-size: 10px;
   color: var(--text-faint);
@@ -168,33 +182,43 @@ const footText = computed(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  opacity: 0.88;
 }
-.barcard-value { display: flex; align-items: baseline; gap: 6px; }
-.barcard-qualifiers { display: flex; flex-wrap: wrap; gap: 4px; margin-top: -2px; }
+.barcard-value { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.barcard-qualifiers { display: flex; flex-wrap: wrap; gap: 4px; margin-top: -4px; }
 .qual {
   font-size: 9px;
   color: var(--text-faint);
-  border: 1px solid var(--card-border);
+  border: 1px solid var(--hairline, var(--card-border));
   border-radius: 8px;
   padding: 0 6px;
   line-height: 1.5;
   white-space: nowrap;
 }
-.num { font-size: 24px; font-weight: 700; color: var(--text); line-height: 1.1; }
-.lv-danger .num { text-shadow: 0 0 12px rgba(255, 59, 92, 0.5); }
-.lv-warn .num { text-shadow: 0 0 12px rgba(255, 197, 61, 0.4); }
-.unit { color: var(--text-dim); font-size: 11px; }
+.num {
+  font-size: clamp(32px, 2.7vw, 54px);
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lv-danger .num { text-shadow: 0 0 12px color-mix(in srgb, var(--red) 30%, transparent); }
+.lv-warn .num { text-shadow: 0 0 12px color-mix(in srgb, var(--amber) 26%, transparent); }
+.unit { color: var(--text-faint); font-size: 11px; flex: none; }
 .barcard-scale {
   display: flex;
   justify-content: space-between;
   font-size: 9px;
   color: var(--text-faint);
-  margin-top: -4px;
+  margin-top: -6px;
 }
-.barcard-spark { width: 100%; height: 20px; margin-top: auto; cursor: crosshair; }
+.barcard-spark { width: 100%; height: 22px; margin-top: auto; cursor: crosshair; opacity: 0.9; }
 .barcard-hover {
   font-size: 10px;
-  color: var(--cyan);
+  color: var(--accent, var(--cyan));
   text-align: center;
   margin-top: -2px;
   white-space: nowrap;

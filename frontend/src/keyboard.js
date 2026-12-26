@@ -22,3 +22,16 @@ export function nextEventSelection(current, length, key) {
   if (key === 'k') return Math.max(0, current - 1)
   return current
 }
+
+// Full detail-view shortcut map (design item 5): section tabs 1..N, copy
+// selected request/model, help overlay. j/k stays owned by EventFeed.
+export function shortcutAction(key, { tabCount = 0 } = {}) {
+  if (key === '?') return { type: 'help' }
+  if (key === 'Escape' || key === 'Esc') return { type: 'escape' }
+  if (key === 'c') return { type: 'copy' }
+  if (/^[1-9]$/.test(String(key))) {
+    const index = Number(key) - 1
+    if (index < tabCount) return { type: 'tab', index }
+  }
+  return null
+}
