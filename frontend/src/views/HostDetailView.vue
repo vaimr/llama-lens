@@ -43,6 +43,7 @@
               :title="t('hostDetail.gen_speed')"
               :value="llamaOnline ? snap.llama.gen_speed_tps : null"
               unit="tok/s"
+              bar-tone="solid"
               :spark="sparkGen"
               :sub="speedSub"
               :foot="genFoot"
@@ -92,12 +93,11 @@
         </section>
 
         <!-- ============ GPU 区 ============ -->
-        <section id="gpu">
+        <section v-if="gpus.length" id="gpu">
           <div class="section-title">{{ t('hostDetail.gpu') }}</div>
-          <div v-if="sshOk" class="gpu-grid" :class="{ single: gpus.length <= 1 }">
+          <div class="gpu-grid" :class="{ single: gpus.length <= 1 }">
             <GpuPanel v-for="g in gpus" :key="g.index" :gpu="g" :alerts="alerts" />
           </div>
-          <div v-else class="glass placeholder"><span class="icon">▣</span>{{ t('hostDetail.no_data_ssh') }}</div>
         </section>
 
         <!-- ============ 实时生成任务区 ============ -->
@@ -223,7 +223,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { api } from '../api'
 import { useHostStream } from '../stream'
 import { totalSpeed as globalSpeed } from '../speed'
-import { fmtNum, fmtClock, fmtTokens, fmtDuration, alertLevel } from '../utils'
+import { fmtNum, fmtClock, fmtTokens, fmtDuration, alertLevel, asNum } from '../utils'
 import { chartTheme } from '../theme'
 import { copyText } from '../clipboard'
 import {
@@ -584,7 +584,7 @@ const topStats = computed(() => {
       idx: g.index,
       util: g.util_pct,
       temp: g.temp_c,
-      power: g.power_w,
+      power: asNum(g.power_w),
       memUsed: g.mem_used_mb,
       memTotal: g.mem_total_mb
     })),

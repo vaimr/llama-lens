@@ -62,7 +62,7 @@
 
 <script setup>
 import { computed, watch, ref } from 'vue'
-import { fmtTokens, fmtGB, alertLevel } from '../utils'
+import { fmtTokens, fmtGB, alertLevel, asNum } from '../utils'
 import LiveClock from './LiveClock.vue'
 import LanguageSwitcher from './LanguageSwitcher.vue'
 import ThemeSwitcher from './ThemeSwitcher.vue'
@@ -85,7 +85,7 @@ const emit = defineEmits(['update:mode'])
 
 const st = computed(() => props.stats || {})
 const alerts = computed(() => st.value.alerts || [])
-const num = (v) => (v === null || v === undefined || Number.isNaN(v) ? null : v)
+const num = asNum
 
 // backend_type 是快照新增的可选字段（"llamacpp" | "basalt"）；缺失时不渲染徽章
 const backendLabel = computed(() => {

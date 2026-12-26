@@ -491,7 +491,9 @@ def _extract_amd_gpu_entry(gpu: dict, static: Optional[Dict[str, Any]] = None, f
     temp_c = _safe_num(temp_c)
 
     # --- power_w ---
-    power_w = _deep_pick(gpu, "power.socket_power", None)
+    # amd-smi may return a bare number OR {"value": 115, "unit": "W"} — always
+    # coerce; passing the raw dict through crashes the frontend (.toFixed).
+    power_w = _safe_num(_deep_pick(gpu, "power.socket_power", None))
     if power_w is None:
         power_w = _pick(gpu, "power.current_socket_power", "power.manchip.totalpower")
         if power_w is not None:

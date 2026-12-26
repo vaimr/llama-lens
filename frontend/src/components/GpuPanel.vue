@@ -67,7 +67,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { fmtNum, alertOf } from '../utils'
+import { fmtNum, alertOf, asNum } from '../utils'
 import { t } from '../i18n'
 
 const props = defineProps({
@@ -116,10 +116,10 @@ const tempLevelClass = computed(() => {
 })
 
 const powerText = computed(() => {
-  const p = props.gpu.power_w
-  const lim = props.gpu.power_limit_w
-  if (p === null || p === undefined) return '—'
-  return `${p.toFixed(1)}${lim ? ' / ' + lim.toFixed(0) : ''}`
+  const p = asNum(props.gpu.power_w)
+  const lim = asNum(props.gpu.power_limit_w)
+  if (p === null) return '—'
+  return `${p.toFixed(1)}${lim !== null ? ' / ' + lim.toFixed(0) : ''}`
 })
 const fanText = computed(() => (props.gpu.fan_pct === null || props.gpu.fan_pct === undefined ? '—' : Math.round(props.gpu.fan_pct) + '%'))
 const clockText = computed(() => {

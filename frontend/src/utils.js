@@ -1,6 +1,20 @@
 import { ref, watch, onScopeDispose, isRef } from 'vue'
 
 // ---------------- 格式化 ----------------
+// Defensive numeric coercion for poller fields: unwrap {"value":…,"unit":…}
+// shapes and reject anything non-finite so components never crash on
+// vendor-formatted telemetry (e.g. AMD amd-smi power dicts).
+export function asNum(v) {
+  if (v === null || v === undefined) return null
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null
+  if (typeof v === 'object') return 'value' in v ? asNum(v.value) : null
+  if (typeof v === 'string') {
+    const n = Number(v.replace('%', '').trim())
+    return Number.isFinite(n) ? n : null
+  }
+  return null
+}
+
 export function fmtNum(v, digits = 0) {
   if (v === null || v === undefined || Number.isNaN(v)) return '—'
   return Number(v).toLocaleString('en-US', {

@@ -29,8 +29,9 @@
     >
       <path :d="sparkD" fill="none" :stroke="sparkColor" stroke-width="1.2" vector-effect="non-scaling-stroke" />
     </svg>
-    <div v-if="hoverReadout" class="barcard-hover mono">{{ hoverReadout }}</div>
-    <div v-if="footText" class="barcard-foot mono">{{ footText }}</div>
+    <div v-if="sparkD || footText" class="barcard-readout mono" :class="{ hover: !!hoverReadout }">
+      {{ hoverReadout || footText }}
+    </div>
   </div>
 </template>
 
@@ -58,6 +59,7 @@ const props = defineProps({
   fmtCompact: { type: Function, default: null }, // 刻度/峰谷均格式化（缺省整数）
   qualifiers: { type: Array, default: () => [] }, // hero 速度限定词 chips
   heatColor: { type: String, default: '' }, // heat ramp 颜色（空=普通文本色）
+  barTone: { type: String, default: 'ramp' }, // ramp=绿→红阈值渐变；solid=单色（速度类指标）
   now: { type: Number, default: 0 } // 当前时间戳（秒），用于 hover 读数的 age
 })
 
@@ -74,6 +76,8 @@ const numStyle = computed(() => (props.heatColor ? { color: props.heatColor } : 
 const hasProgress = computed(() => props.progress !== null && props.progress !== undefined)
 const barClass = computed(() => {
   if (hasProgress.value) return 'green'
+  // speed-style metrics: high is not bad → single solid accent, no green→red ramp
+  if (props.barTone === 'solid') return 'solid'
   return props.level === 'danger' ? 'danger' : props.level === 'warn' ? 'warn' : ''
 })
 
@@ -216,19 +220,20 @@ const footText = computed(() => {
   margin-top: -6px;
 }
 .barcard-spark { width: 100%; height: 22px; margin-top: auto; cursor: crosshair; opacity: 0.9; }
-.barcard-hover {
-  font-size: 10px;
-  color: var(--accent, var(--cyan));
-  text-align: center;
-  margin-top: -2px;
-  white-space: nowrap;
-}
-.barcard-foot {
+/* one stable readout line: hover replaces the stats text in place, so the
+   card height never changes and the spark can't jump out from under the
+   pointer */
+.barcard-readout {
   font-size: 10px;
   color: var(--text-faint);
   text-align: center;
+  min-height: 13px;
+  line-height: 13px;
+  margin-top: -2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.barcard-readout.hover { color: var(--accent, var(--cyan)); }
+.bar > i.solid { background: var(--accent, var(--cyan)); }
 </style>
