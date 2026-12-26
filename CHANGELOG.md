@@ -17,10 +17,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Backend badge in the UI showing the resolved inference backend on the portal host card and the host detail view.
 - New slot metrics rendered when present in basalt `/slots` data: draft-acceptance rate (speculative decoding), cache-hit breakdown (vram / peer / cpu), and TTFT (time to first token).
 - History series `ctx_used` and `mtp_acceptance` are now sourced from the basalt API for basalt hosts, so existing trend charts and the inverted-threshold MTP alert work without server logs.
+- **Unified dashboard presentation layer** (`openspec/changes/unified-dashboard-design`) — ten data-driven elements ported from the basalt dashboard catalog and shared across both backends:
+  - Hero speed qualifier chips (aggregation window + slot scope) and theme-token heat coloring of the live speed figures, normalized against per-host session-best speeds now exposed in the overview as additive `session_best_gen_tps` / `session_best_prompt_tps` keys.
+  - Hand-rolled 60s SVG micro-charts under the hero speed figures with a hover readout (sample value + age), memoized per sample timestamp so 1Hz snapshots do not re-render unchanged points.
+  - Slot context composition stacked bar (cached / freshly-read / generated) with unknown segments hidden — never zero-filled; baseline exposed `n_prompt_tokens_cache` normalized from basalt `reused` (absent when `reused` is null).
+  - Presence-gated speculative-decoding detail in the slot table: acceptance-position histogram (`accept_pos`), acceptance history (`accept_hist`) and tokens-per-step (`1 + draft_len × acceptance`); llama.cpp aggregate MTP gauge unchanged.
+  - Host detail footer strip with a newest-event ticker (click focuses the event stream) and session totals from additive `stats` overview keys (`requests`, `processed_tokens`, `generated_tokens`); additive `push_interval` exposes the aggregation window.
+  - Detail-view keyboard layer: `j`/`k` navigates event-stream lines; hints chip shown; shortcuts ignored while an input/textarea/contenteditable has focus.
+  - Clipboard copy controls for model path, request/task id, with `navigator.clipboard.writeText` → hidden textarea + `execCommand('copy')` fallback and localized copied feedback.
+  - Locale-parity check (`npm run check:locales`) and vitest/jsdom frontend test setup (`npm test`).
 
 ### Fixed
 
 - **Basalt prefill speed is now live and stable** — `prompt_speed_tps` on basalt hosts is derived from the chunked `/slots` `prefill_done` counter: dt accumulates between chunk changes and the rate is held between chunks (basalt advances `prefill_done` in ~47k-token jumps every ~2.4s, not smoothly, and leaves it null during the ~1.3s warmup). This eliminates the 0.0-during-prefill artifact (`prompt_ms` is null until prefill completes), the millions-on-cache-hit artifact of the old `prompt_tokens / (prompt_ms / 1000)` formula, and the 0 ↔ 47k oscillation of a naive per-poll diff. Speed is 0 when the slot is not processing or the prefill phase is over; the baseline resets on task boundary.
+- **Data-source badge no longer unconditionally says "Log Live"** — `LlamaStateCard` now derives the label from log availability, backend type and source: log stream → "Log Live", basalt API-synthesized → "API", llama.cpp slot-diff fallback → "Fallback" (fixes finding D16).
+- **Basalt cached-token count no longer reads as zero when `reused` is unavailable** — the new `n_prompt_tokens_cache` slot field is `None` when `reused` is null/absent (segment hidden) instead of reporting a fabricated cached count; `n_prompt_tokens_processed` falls back to the full `prompt_tokens`.
 - **Backend auto-detection no longer sticks on a failed `/health` probe** — a transient failure at startup (server loading or briefly unreachable) used to cache the `llamacpp` fallback forever, leaving a basalt host parsed by the llama.cpp poller: model, context size and slot count visible, but all slot numbers (decoded, prompt tokens, speeds, MTP) empty. Detection now re-probes until a definitive answer and hot-swaps the poller at runtime; while detection is unresolved, `backend_type` in payloads reports the interim `"llamacpp"` instead of `null`.
 
 ### Notes

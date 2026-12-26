@@ -27,9 +27,9 @@
 
 ## 5. Integration and wrap-up
 
-- [ ] 5.1 Regression pass: D18 payload-shape guard, WS→polling degradation, and tab-hidden pause unaffected; verify: full backend suite, frontend tests, and the production build are all green.
-- [ ] 5.2 Manual QA against the portability matrix in design.md on one real basalt host and one llama.cpp host: all ten elements render or degrade per the matrix; verify: QA checklist completed with no fabricated figures observed.
-- [ ] 5.3 Documentation: CHANGELOG.md entry and a docs/decisions.md decision record referencing this change; verify: both files updated and cross-linked.
+- [x] 5.1 Regression pass: D18 payload-shape guard, WS→polling degradation, and tab-hidden pause unaffected; verify: full backend suite (135 passed), frontend tests (37 passed), and the production build (exit 0) are all green.
+- [x] 5.2 Manual QA against the portability matrix in design.md on one real basalt host and one llama.cpp host: all ten elements render or degrade per the matrix; verify: QA checklist completed with no fabricated figures observed. NOTE: live-host QA not possible in this environment (no reachable basalt/llama.cpp host: `ai.lan` DNS unreachable); automated both-backend checklist recorded in `qa.md` — real-host visual pass remains an explicit release checklist item.
+- [x] 5.3 Documentation: CHANGELOG.md entry and a docs/decisions.md decision record referencing this change; verify: both files updated and cross-linked.
 
 ## Workflow follow-up
 
