@@ -110,7 +110,7 @@ function activateTicker() {
 .ticker-lv.lv-info { color: var(--green); }
 .ticker-lv.lv-warn { color: var(--amber); }
 .ticker-lv.lv-error { color: var(--red); }
-.ticker-msg { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticker-msg { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ticker-placeholder { color: var(--text-faint); }
 .totals { display: flex; gap: 14px; flex: none; color: var(--text); }
 .total .k { color: var(--text-faint); }

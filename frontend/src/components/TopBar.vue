@@ -228,6 +228,17 @@ function onModeChange(e) {
 .hostname { font-size: 15px; font-weight: 600; }
 .model { color: var(--text-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stats { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+@media (max-width: 720px) {
+  /* 窄屏：顶栏保持单行，隐藏次要项，状态点/语言/主题/模式选择保留 */
+  .topbar { gap: 8px; padding: 0 10px; }
+  .stats { display: none; }
+  .model { display: none; }
+  .hostname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .right { gap: 4px; }
+  .right .temp-badge, .right .badge, .right :deep(.live-clock) { display: none; }
+  .right :deep(select) { max-width: 96px; }
+  .mode-select { padding: 3px 5px; font-size: 11px; }
+}
 .stats::-webkit-scrollbar { display: none; }
 .stat {
   flex: none;

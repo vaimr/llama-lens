@@ -495,12 +495,19 @@ function updateActiveTabFromScroll() {
   const offset = stickyOffset()
   const visible = tabDefs.value.filter((tab) => document.getElementById(tab.id))
   if (!visible.length) return
-  let found = visible[0].id
+  // DOM order and tab order can differ; pick the passed section closest to the offset
+  let found = visible[0]
+  let bestTop = -Infinity
   for (const tab of visible) {
     const el = document.getElementById(tab.id)
-    if (el && el.getBoundingClientRect().top <= offset + 4) found = tab.id
+    if (!el) continue
+    const top = el.getBoundingClientRect().top
+    if (top <= offset + 4 && top >= bestTop) {
+      bestTop = top
+      found = tab
+    }
   }
-  activeTab.value = found
+  activeTab.value = found.id
 }
 
 let navRaf = null
@@ -807,13 +814,15 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 640px) minmax(0, 1fr);
   gap: 12px;
 }
-.task-row > * { height: 320px; }
+.task-row > * { height: 320px; min-width: 0; }
 .gpu-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 12px;
 }
 .gpu-grid.single { grid-template-columns: 1fr; }
+/* grid/flex items default to min-width:auto and block shrinking at narrow widths */
+.gauge-row > *, .task-row > *, .gpu-grid > *, .sys-grid > *, .model-grid > *, .proc-grid > *, .trend-grid > * { min-width: 0; }
 .sys-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -878,6 +887,7 @@ onBeforeUnmount(() => {
   .content { padding: 12px 12px 36px; gap: 18px; }
   .hero-section { scroll-margin-top: 104px; }
   .gauge-row { grid-template-columns: 1fr; gap: 10px; }
+  .task-row { grid-template-columns: 1fr; }
   .banner-danger { margin: 12px 12px 0; }
 }
 </style>
