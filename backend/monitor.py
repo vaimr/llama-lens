@@ -391,6 +391,8 @@ class HostMonitor:
                 "port": self.cfg.llama.port,
                 # до резолва детекции рапортим временный "llamacpp" (payload не None)
                 "backend_type": self._backend_type or "llamacpp",
+                "status": llama.get("status") or {},
+                "telemetry": llama.get("telemetry") or {},
             },
             "host_metrics": host_metrics,
             "events": self.events.list(50),

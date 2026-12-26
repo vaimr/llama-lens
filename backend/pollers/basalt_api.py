@@ -102,6 +102,8 @@ class BasaltPoller:
             "ctx": {"used": None, "total": 0},
             "gen_speed_tps": 0.0,
             "prompt_speed_tps": 0.0,
+            "status": {},
+            "telemetry": {},
         }
         self._slot_states: Dict[int, _SlotState] = {}
         self._task_seq = 0  # синтезированный id_task: глобальный счётчик (уникален между слотами)
@@ -343,6 +345,22 @@ class BasaltPoller:
                 model.update(self._parse_v1_model(data[0]))
         except Exception as e:
             log.debug("[%s] /v1/models 失败: %s", self.cfg.id, e)
+        try:
+            resp = await self._client.get(self._prefix + "/v1/status")
+            resp.raise_for_status()
+            status = self._parse_status(resp.json())
+            if status:
+                self.state["status"] = status
+        except Exception as e:
+            log.debug("[%s] /v1/status 失败: %s", self.cfg.id, e)
+        try:
+            resp = await self._client.get(self._prefix + "/metrics")
+            resp.raise_for_status()
+            telemetry = self._parse_metrics(resp.json())
+            if telemetry:
+                self.state["telemetry"] = telemetry
+        except Exception as e:
+            log.debug("[%s] /metrics 失败: %s", self.cfg.id, e)
 
         if model:
             self.state["model"] = model
@@ -367,6 +385,132 @@ class BasaltPoller:
         return model
 
     @staticmethod
+    def _parse_status(data: Any) -> Dict[str, Any]:
+        """Curated /v1/status → компактный additive-снимок (design D-1).
+
+        Отбрасываем дублирующие друг друга / тяжёлые секции (machine, vram,
+        models, last_timings): их роль уже покрыта SSH-поллером, слот-таблицей
+        и телеметрией /metrics.
+        """
+        if not isinstance(data, dict):
+            return {}
+        out: Dict[str, Any] = {}
+        for k in ("service", "model", "loaded", "loading", "asleep",
+                  "auto_load", "external_sleep", "engine", "started",
+                  "uptime_s", "cache_max_tokens"):
+            if k in data:
+                out[k] = data.get(k)
+        load = data.get("load")
+        if isinstance(load, dict):
+            out["load"] = {k: load.get(k) for k in ("percent", "gib")
+                           if k in load}
+        elif load is not None:
+            out["load"] = load
+        for k in ("context", "concurrency", "vision", "structured_output",
+                  "activity", "startup"):
+            if isinstance(data.get(k), dict):
+                out[k] = dict(data[k])
+        if isinstance(data.get("dialects"), list):
+            out["dialects"] = list(data["dialects"])
+        return out
+
+    @staticmethod
+    def _parse_metrics(data: Any) -> Dict[str, Any]:
+        """Curated /metrics JSON → дашборд-подмножество (design D-2).
+
+        Берём totals/best/live/requests/gaps/conversation/startup/started;
+        hardware/history/experts_map/engine не копируем (hardware дублирует
+        SSH, history/experts_map — тяжёлые и не нужны дашборду).
+        """
+        if not isinstance(data, dict):
+            return {}
+        out: Dict[str, Any] = {}
+
+        t = data.get("totals")
+        if isinstance(t, dict):
+            out["totals"] = {
+                k: t.get(k) for k in ("since", "requests", "prompt", "reused",
+                                      "written", "prompt_ms", "decode_ms")
+                if k in t
+            }
+
+        b = data.get("best")
+        if isinstance(b, dict):
+            best: Dict[str, Any] = {}
+            for key, fields in (
+                ("decode", ("tok_s", "id", "time", "output_tokens")),
+                ("prefill", ("tok_s", "id", "time", "read_tokens")),
+            ):
+                v = b.get(key)
+                if isinstance(v, dict):
+                    best[key] = {k: v.get(k) for k in fields if k in v}
+            if best:
+                out["best"] = best
+
+        live = data.get("live")
+        if isinstance(live, dict):
+            lv: Dict[str, Any] = {}
+            for k in ("state", "prompt_tokens", "generated", "elapsed_s",
+                      "tok_s", "prefill_tok_s_mean", "phase", "queued",
+                      "preempted", "load"):
+                if k in live:
+                    lv[k] = live.get(k)
+            if isinstance(live.get("slots"), dict):
+                lv["slots"] = {k: live["slots"].get(k) for k in
+                               ("total", "active", "queue_depth")
+                               if k in live["slots"]}
+            if isinstance(live.get("kv"), dict):
+                lv["kv"] = {k: live["kv"].get(k) for k in
+                            ("used_tokens", "capacity_tokens")
+                            if k in live["kv"]}
+            q = live.get("queue")
+            if isinstance(q, list):
+                lv["queue"] = [
+                    {k: item.get(k) for k in
+                     ("api", "prompt_tokens", "waited_s", "max_tokens",
+                      "model", "path") if k in item}
+                    for item in q[:20] if isinstance(item, dict)
+                ]
+            out["live"] = lv
+
+        reqs = data.get("requests")
+        if isinstance(reqs, list):
+            fields = ("id", "path", "slot", "time", "duration_s", "finish",
+                      "prompt_tokens", "reused", "output_tokens", "prompt_ms",
+                      "decode_tok_s", "hit_rate", "ttft_s", "drafts_offered",
+                      "drafts_accepted", "draft_len", "model")
+            out["requests"] = [
+                {k: item.get(k) for k in fields if k in item}
+                for item in reqs[:20] if isinstance(item, dict)
+            ]
+
+        gaps = data.get("gaps")
+        if isinstance(gaps, dict):
+            g: Dict[str, Any] = {}
+            for k in ("v", "enabled", "bar_ms", "gap_max_ms",
+                      "decode_busy_s", "decode_tokens", "counts"):
+                if k in gaps:
+                    g[k] = gaps.get(k)
+            if isinstance(gaps.get("last"), list):
+                g["last"] = [dict(x) for x in gaps["last"][:5]
+                             if isinstance(x, dict)]
+            out["gaps"] = g
+
+        conv = data.get("conversation")
+        if isinstance(conv, dict):
+            out["conversation"] = {
+                k: conv.get(k) for k in
+                ("parked", "bytes", "evictions", "refused", "restored",
+                 "restored_ms") if k in conv
+            }
+
+        if "started" in data:
+            out["started"] = data.get("started")
+        if isinstance(data.get("startup"), dict):
+            out["startup"] = dict(data["startup"])
+        return out
+
+    @staticmethod
     def _parse_v1_model(m: Any) -> Dict[str, Any]:
         model: Dict[str, Any] = {}
         if not isinstance(m, dict):
@@ -382,4 +526,21 @@ class BasaltPoller:
         input_mod = (m.get("architecture") or {}).get("input_modalities")
         if input_mod:
             model["modalities"] = _modalities(input_mod)
+        status = m.get("status")
+        if isinstance(status, dict) and status.get("value") is not None:
+            model["status"] = status.get("value")
+        elif isinstance(status, str):
+            model["status"] = status
+        if "asleep" in m:
+            model["asleep"] = bool(m.get("asleep"))
+        if m.get("source"):
+            model["source"] = m["source"]
+        if m.get("created") is not None:
+            model["created"] = m["created"]
+        if isinstance(m.get("reasoning"), dict):
+            model["reasoning"] = dict(m["reasoning"])
+        if isinstance(m.get("kv"), dict):
+            model["kv"] = dict(m["kv"])
+        if isinstance(m.get("basalt"), dict):
+            model["basalt"] = dict(m["basalt"])
         return model

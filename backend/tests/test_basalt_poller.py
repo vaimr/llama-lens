@@ -379,8 +379,11 @@ def test_state_contract_keys():
     p = _poller()
     p._process_slots([_bslot(0)], 10.0)
     assert set(p.state.keys()) == {"online", "model", "slots", "ctx",
-                                   "gen_speed_tps", "prompt_speed_tps"}
+                                   "gen_speed_tps", "prompt_speed_tps",
+                                   "status", "telemetry"}
     assert set(p.state["ctx"].keys()) == {"used", "total"}
+    assert p.state["status"] == {}
+    assert p.state["telemetry"] == {}
 
 
 def test_online_event_on_first_success():
