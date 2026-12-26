@@ -23,7 +23,8 @@ export default {
   barCard: {
     '60s_stats': '60s',
     peak: '峰值',
-    avg: '均值'
+    avg: '均值',
+    age_ago: '{seconds} 秒前'
   },
   brandBar: {
     hosts: '主机',
@@ -138,7 +139,11 @@ export default {
     eta_remaining: '预计剩余',
     system_label: '系统',
     trend_llama: 'llama',
-    trend_basalt: 'basalt'
+    trend_basalt: 'basalt',
+    qualifier_window_tick: '最近 {seconds} 秒',
+    qualifier_window_log: '3 秒均值',
+    qualifier_slots_scope: '{active}/{total} 个槽位运行中',
+    qualifier_all_slots: '全部槽位'
   },
   llamaProcess: {
     title: 'llama-server 进程',

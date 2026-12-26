@@ -94,3 +94,9 @@ def test_session_best_is_per_host():
     b._tick_once(1000.0)
     assert a.snapshot()["llama"]["session_best_gen_tps"] == 80.0
     assert b.snapshot()["llama"]["session_best_gen_tps"] == 20.0
+
+
+def test_snapshot_exposes_push_interval():
+    """D-1: окно агрегации для квалификаторов hero берётся из push_interval."""
+    m = _monitor()
+    assert m.snapshot()["push_interval"] == 1.0

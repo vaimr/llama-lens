@@ -6,8 +6,11 @@
       <span v-if="sub" class="barcard-sub mono">{{ sub }}</span>
     </div>
     <div class="barcard-value">
-      <span class="mono num" :class="levelClass">{{ text }}</span>
+      <span class="mono num" :class="levelClass" :style="numStyle">{{ text }}</span>
       <span v-if="unit" class="unit">{{ unit }}</span>
+    </div>
+    <div v-if="qualifiers.length" class="barcard-qualifiers">
+      <span v-for="(q, i) in qualifiers" :key="i" class="qual mono">{{ q }}</span>
     </div>
     <div class="bar"><i :class="barClass" :style="{ width: barPct + '%', '--pct': barPct }"></i></div>
     <div class="barcard-scale mono">
@@ -15,17 +18,28 @@
       <span>{{ midText }}</span>
       <span>{{ maxText }}</span>
     </div>
-    <svg v-if="sparkD" class="barcard-spark" :viewBox="`0 0 ${sparkW} ${sparkH}`" preserveAspectRatio="none">
+    <svg
+      v-if="sparkD"
+      ref="sparkEl"
+      class="barcard-spark"
+      :viewBox="`0 0 ${sparkW} ${sparkH}`"
+      preserveAspectRatio="none"
+      @pointermove="onSparkMove"
+      @pointerleave="onSparkLeave"
+    >
       <path :d="sparkD" fill="none" :stroke="sparkColor" stroke-width="1.2" vector-effect="non-scaling-stroke" />
     </svg>
+    <div v-if="hoverReadout" class="barcard-hover mono">{{ hoverReadout }}</div>
     <div v-if="footText" class="barcard-foot mono">{{ footText }}</div>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { sparkPath, useCountUp, fmtNum, niceMax } from '../utils'
 import { chartTheme } from '../theme'
+import { nearestPointIndex } from '../microchart'
+import { formatAge } from '../presentation'
 import { t } from '../i18n'
 
 const props = defineProps({
@@ -41,7 +55,10 @@ const props = defineProps({
   badge: { type: String, default: '' },
   foot: { type: String, default: '' }, // 底行前缀；后接 60s 峰/谷/均
   fmt: { type: Function, default: null }, // 大数字格式化（缺省 toFixed(digits)）
-  fmtCompact: { type: Function, default: null } // 刻度/峰谷均格式化（缺省整数）
+  fmtCompact: { type: Function, default: null }, // 刻度/峰谷均格式化（缺省整数）
+  qualifiers: { type: Array, default: () => [] }, // hero 速度限定词 chips
+  heatColor: { type: String, default: '' }, // heat ramp 颜色（空=普通文本色）
+  now: { type: Number, default: 0 } // 当前时间戳（秒），用于 hover 读数的 age
 })
 
 const animated = useCountUp(computed(() => (typeof props.value === 'number' ? props.value : 0)))
@@ -53,6 +70,7 @@ const text = computed(() => {
 })
 
 const levelClass = computed(() => (props.level === 'danger' ? 'lv-danger' : props.level === 'warn' ? 'lv-warn' : ''))
+const numStyle = computed(() => (props.heatColor ? { color: props.heatColor } : null))
 const hasProgress = computed(() => props.progress !== null && props.progress !== undefined)
 const barClass = computed(() => {
   if (hasProgress.value) return 'green'
@@ -83,7 +101,37 @@ const maxText = computed(() => {
 
 const sparkW = 150
 const sparkH = 20
+const sparkEl = ref(null)
+const hoverIndex = ref(null)
 const sparkD = computed(() => sparkPath(props.spark || [], sparkW, sparkH))
+function onSparkMove(evt) {
+  const pts = props.spark || []
+  if (!pts.length) return
+  const el = evt.currentTarget
+  const rect = el && el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 0, width: 0 }
+  let ratio = 0
+  if (rect.width > 0) {
+    ratio = (evt.clientX - rect.left) / rect.width
+  } else if (typeof evt.offsetX === 'number' && typeof el.clientWidth === 'number' && el.clientWidth > 0) {
+    ratio = evt.offsetX / el.clientWidth
+  }
+  const idx = nearestPointIndex(pts, ratio)
+  hoverIndex.value = idx >= 0 ? idx : null
+}
+function onSparkLeave() {
+  hoverIndex.value = null
+}
+const hoverReadout = computed(() => {
+  if (hoverIndex.value === null) return ''
+  const pts = props.spark || []
+  const p = pts[hoverIndex.value]
+  if (!p) return ''
+  const val = p[1]
+  const valText = props.fmtCompact ? props.fmtCompact(val) : fmtNum(val, 1)
+  const age = props.now && p[0] ? Math.max(0, props.now - p[0]) : null
+  const ageText = age === null ? '' : formatAge(age, t)
+  return ageText ? `${valText} · ${ageText}` : valText
+})
 const sparkColor = computed(() => {
   const t = chartTheme()
   if (props.value === null || props.value === undefined) return t.faint
@@ -122,6 +170,16 @@ const footText = computed(() => {
   text-overflow: ellipsis;
 }
 .barcard-value { display: flex; align-items: baseline; gap: 6px; }
+.barcard-qualifiers { display: flex; flex-wrap: wrap; gap: 4px; margin-top: -2px; }
+.qual {
+  font-size: 9px;
+  color: var(--text-faint);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  padding: 0 6px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
 .num { font-size: 24px; font-weight: 700; color: var(--text); line-height: 1.1; }
 .lv-danger .num { text-shadow: 0 0 12px rgba(255, 59, 92, 0.5); }
 .lv-warn .num { text-shadow: 0 0 12px rgba(255, 197, 61, 0.4); }
@@ -133,7 +191,14 @@ const footText = computed(() => {
   color: var(--text-faint);
   margin-top: -4px;
 }
-.barcard-spark { width: 100%; height: 20px; margin-top: auto; }
+.barcard-spark { width: 100%; height: 20px; margin-top: auto; cursor: crosshair; }
+.barcard-hover {
+  font-size: 10px;
+  color: var(--cyan);
+  text-align: center;
+  margin-top: -2px;
+  white-space: nowrap;
+}
 .barcard-foot {
   font-size: 10px;
   color: var(--text-faint);

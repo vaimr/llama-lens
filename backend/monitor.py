@@ -395,6 +395,7 @@ class HostMonitor:
             "host_metrics": host_metrics,
             "events": self.events.list(50),
             "stats": self.stats.snapshot(),
+            "push_interval": self.global_cfg.push_interval,
         }
         snap["alerts"] = evaluate_alerts(self.cfg.thresholds, snap["llama"],
                                          host_metrics, log_snap)

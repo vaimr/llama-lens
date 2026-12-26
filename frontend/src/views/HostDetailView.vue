@@ -37,6 +37,9 @@
               :spark="sparkGen"
               :sub="speedSub"
               :foot="genFoot"
+              :qualifiers="genQualifiers"
+              :heat-color="genHeatColor"
+              :now="snap.ts"
             />
             <BarCard
               :title="t('hostDetail.prompt_speed')"
@@ -46,6 +49,9 @@
               :spark="sparkPrompt"
               :sub="promptSub"
               :foot="promptFoot"
+              :qualifiers="promptQualifiers"
+              :heat-color="promptHeatColor"
+              :now="snap.ts"
             />
             <BarCard
               :title="t('hostDetail.context_usage')"
@@ -169,6 +175,10 @@ import { useHostStream } from '../stream'
 import { totalSpeed as globalSpeed } from '../speed'
 import { fmtNum, fmtClock, fmtTokens, fmtDuration, alertLevel } from '../utils'
 import { chartTheme } from '../theme'
+import {
+  composeSpeedQualifiers, speedHeatColor, anySlotProcessing
+} from '../presentation'
+import { createSparkMemo } from '../microchart'
 import TopBar from '../components/TopBar.vue'
 import BarCard from '../components/BarCard.vue'
 import GaugeCard from '../components/GaugeCard.vue'
@@ -275,6 +285,18 @@ const genFoot = computed(() => {
   if (st && st.tg_tps !== null && st.tg_tps !== undefined) return `${t('hostDetail.task_avg_speed')} ${st.tg_tps.toFixed(1)}`
   return ''
 })
+const genQualifiers = computed(() => composeSpeedQualifiers(
+  llama.value, snap.value && snap.value.push_interval, t, 'gen'
+))
+const promptQualifiers = computed(() => composeSpeedQualifiers(
+  llama.value, snap.value && snap.value.push_interval, t, 'prompt'
+))
+const activeSlots = computed(() => anySlotProcessing(llama.value))
+const genHeatColor = computed(() => speedHeatColor(
+  llama.value.gen_speed_tps,
+  llama.value.session_best_gen_tps,
+  activeSlots.value && llamaOnline.value
+))
 // 预填充速度：预填充中显示实时速度，停止后归 0（最近一次预填充信息保留在 sub/foot）
 const lastPrefill = computed(() => {
   const log = llama.value.log
@@ -330,6 +352,11 @@ const promptFoot = computed(() => {
   }
   return ''
 })
+const promptHeatColor = computed(() => speedHeatColor(
+  promptVal.value,
+  llama.value.session_best_prompt_tps,
+  activeSlots.value && llamaOnline.value
+))
 
 // ---------------- 系统数据 ----------------
 const gpus = computed(() => hm.value.gpus || [])
@@ -538,9 +565,14 @@ const chartMtp = computed(() => {
   return [s]
 })
 
-// 速度卡 60s spark（取自历史序列尾部）
-const sparkGen = computed(() => mapTail('gen_speed', (v) => v))
-const sparkPrompt = computed(() => mapTail('prompt_speed', (v) => v))
+// 速度卡 60s micro-chart（design D-3: slice + memoize по последнему sample）
+const genSparkMemo = createSparkMemo(60)
+const promptSparkMemo = createSparkMemo(60)
+function rawSeries(name) {
+  return history.value && history.value.series ? history.value.series[name] : null
+}
+const sparkGen = computed(() => genSparkMemo(rawSeries('gen_speed')))
+const sparkPrompt = computed(() => promptSparkMemo(rawSeries('prompt_speed')))
 
 onMounted(() => {
   loadHistory()

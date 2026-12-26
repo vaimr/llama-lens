@@ -8,9 +8,9 @@
 
 ## 2. Frontend hero presentation
 
-- [ ] 2.1 Hero speed qualifier chips (aggregation window + slot scope) composed from snapshot data with en/ru/zh strings; verify: component test renders qualifiers in all 3 locales, including on an idle host.
-- [ ] 2.2 Heat coloring: theme-token ramp normalized against the session-best keys from task 1.1, idle renders plain text color; verify: unit test covers the ramp mapping and visual QA passes across all 9 themes.
-- [ ] 2.3 Hero micro-charts: SVG sparkline from the last ~60s of the existing history series under each hero figure, hover readout (value + age), render-skip-unchanged when no new sample; verify: component test asserts window slicing and skip logic, plus a manual hover check on the detail page.
+- [x] 2.1 Hero speed qualifier chips (aggregation window + slot scope) composed from snapshot data with en/ru/zh strings; verify: component test renders qualifiers in all 3 locales, including on an idle host.
+- [x] 2.2 Heat coloring: theme-token ramp normalized against the session-best keys from task 1.1, idle renders plain text color; verify: unit test covers the ramp mapping and visual QA passes across all 9 themes.
+- [x] 2.3 Hero micro-charts: SVG sparkline from the last ~60s of the existing history series under each hero figure, hover readout (value + age), render-skip-unchanged when no new sample; verify: component test asserts window slicing and skip logic, plus a manual hover check on the detail page.
 
 ## 3. Frontend slot and speculative decoding
 

@@ -23,7 +23,8 @@ export default {
   barCard: {
     '60s_stats': '60s',
     peak: 'peak',
-    avg: 'avg'
+    avg: 'avg',
+    age_ago: '{seconds}s ago'
   },
   brandBar: {
     hosts: 'Hosts',
@@ -138,7 +139,11 @@ export default {
     eta_remaining: 'ETA Remaining',
     system_label: 'System',
     trend_llama: 'llama',
-    trend_basalt: 'basalt'
+    trend_basalt: 'basalt',
+    qualifier_window_tick: 'last {seconds} s',
+    qualifier_window_log: '3 s avg',
+    qualifier_slots_scope: '{active}/{total} slots busy',
+    qualifier_all_slots: 'all slots'
   },
   llamaProcess: {
     title: 'llama-server Process',

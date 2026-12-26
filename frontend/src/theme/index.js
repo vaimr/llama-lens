@@ -54,6 +54,7 @@ export function initTheme() {
 // aurora 的取值与改造前硬编码值完全一致，保证默认主题零视觉回归
 const CHART_THEMES = {
   aurora: {
+    bg: '#0a0e17',
     palette: ['#00e5ff', '#00ff9d', '#ffc53d', '#ff3b5c', '#7c8cff', '#ff8f5c', '#c792ea'],
     cyan: '#00e5ff',
     green: '#00ff9d',
@@ -89,6 +90,7 @@ const CHART_THEMES = {
     ]
   },
   terminal: {
+    bg: '#0e0e10',
     palette: ['#56b6c2', '#98c379', '#e5c07b', '#e06c75', '#c678dd', '#d19a66', '#787880'],
     cyan: '#56b6c2',
     green: '#98c379',
@@ -124,6 +126,7 @@ const CHART_THEMES = {
     ]
   },
   light: {
+    bg: '#f6f8fa',
     palette: ['#0969da', '#1a7f37', '#9a6700', '#cf222e', '#8250df', '#bc4c00', '#57606a'],
     cyan: '#0969da',
     green: '#1a7f37',
@@ -159,6 +162,7 @@ const CHART_THEMES = {
     ]
   },
   monokai: {
+    bg: '#272822',
     palette: ['#66d9ef', '#a6e22e', '#e6db74', '#f92672', '#ae81ff', '#fd971f', '#939293'],
     cyan: '#66d9ef',
     green: '#a6e22e',
@@ -194,6 +198,7 @@ const CHART_THEMES = {
     ]
   },
   nord: {
+    bg: '#2e3440',
     palette: ['#88c0d0', '#a3be8c', '#ebcb8b', '#bf616a', '#b48ead', '#d08770', '#7b88a1'],
     cyan: '#88c0d0',
     green: '#a3be8c',
@@ -229,6 +234,7 @@ const CHART_THEMES = {
     ]
   },
   dracula: {
+    bg: '#282a36',
     palette: ['#8be9fd', '#50fa7b', '#f1fa8c', '#ff5555', '#bd93f9', '#ffb86c', '#9ca0c0'],
     cyan: '#8be9fd',
     green: '#50fa7b',
@@ -264,6 +270,7 @@ const CHART_THEMES = {
     ]
   },
   synthwave: {
+    bg: '#262335',
     palette: ['#05f4ea', '#72f1b1', '#fde74c', '#ff5555', '#ff7edb', '#b388ff', '#a9a1d1'],
     cyan: '#05f4ea',
     green: '#72f1b1',
@@ -299,6 +306,7 @@ const CHART_THEMES = {
     ]
   },
   tokyonight: {
+    bg: '#1a1b26',
     palette: ['#7dcfff', '#9ece6a', '#e0af68', '#f7768e', '#bb9af7', '#7aa2f7', '#9aa5ce'],
     cyan: '#7dcfff',
     green: '#9ece6a',
@@ -334,6 +342,7 @@ const CHART_THEMES = {
     ]
   },
   matrix: {
+    bg: '#050805',
     palette: ['#00ff41', '#aaff00', '#33ff77', '#ff003c', '#00cc33', '#66ff99', '#008822'],
     cyan: '#00ff41',
     green: '#00ff41',
@@ -377,4 +386,45 @@ export function chartTheme() {
 
 export function palette() {
   return chartTheme().palette
+}
+
+
+// ---------------- Heat ramp (design D-2) ----------------
+// Строится из токенов активной темы (dim → cyan → amber → red), а не из
+// фиксированной палитры basalt: 9 тем llama-lens остаются легкими и
+// контрастными на своём фоне.
+function hexToRgb(hex) {
+  const h = String(hex || '').replace('#', '')
+  const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h
+  if (full.length !== 6 || /[^0-9a-f]/i.test(full)) return [0, 0, 0]
+  return [
+    parseInt(full.slice(0, 2), 16),
+    parseInt(full.slice(2, 4), 16),
+    parseInt(full.slice(4, 6), 16)
+  ]
+}
+
+function rgbToHex(rgb) {
+  return '#' + rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')
+}
+
+export function heatRamp(theme) {
+  const th = theme || chartTheme()
+  return [th.dim, th.cyan, th.amber, th.red]
+}
+
+export function heatColor(ratio, theme) {
+  if (ratio === null || ratio === undefined || !Number.isFinite(Number(ratio))) return null
+  const r = Math.min(1, Math.max(0, Number(ratio)))
+  const stops = heatRamp(theme).map(hexToRgb)
+  const pos = r * (stops.length - 1)
+  const i = Math.min(stops.length - 2, Math.floor(pos))
+  const f = pos - i
+  const a = stops[i]
+  const b = stops[i + 1]
+  return rgbToHex([
+    a[0] + (b[0] - a[0]) * f,
+    a[1] + (b[1] - a[1]) * f,
+    a[2] + (b[2] - a[2]) * f
+  ])
 }

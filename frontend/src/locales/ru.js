@@ -23,7 +23,8 @@ export default {
   barCard: {
     '60s_stats': '60с',
     peak: 'пик',
-    avg: 'ср'
+    avg: 'ср',
+    age_ago: '{seconds} с назад'
   },
   brandBar: {
     hosts: 'Хосты',
@@ -138,7 +139,11 @@ export default {
     eta_remaining: 'Осталось времени',
     system_label: 'Система',
     trend_llama: 'llama',
-    trend_basalt: 'basalt'
+    trend_basalt: 'basalt',
+    qualifier_window_tick: 'последние {seconds} с',
+    qualifier_window_log: 'среднее 3 с',
+    qualifier_slots_scope: '{active}/{total} слотов занято',
+    qualifier_all_slots: 'все слоты'
   },
   llamaProcess: {
     title: 'Процесс llama-server',
