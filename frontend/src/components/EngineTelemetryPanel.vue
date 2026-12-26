@@ -15,106 +15,118 @@
       <span class="mono small dim">{{ loadingPct.toFixed(0) }}%</span>
     </div>
 
-    <div class="engine-grid">
-      <div v-if="statusRows.length" class="block">
-        <div class="block-title">{{ t('enginePanel.status') }}</div>
-        <div class="kv-grid">
-          <div v-for="r in statusRows" :key="r[0]" class="kv">
-            <span class="k">{{ r[0] }}</span><span class="v mono">{{ r[1] }}</span>
+    <div class="grp-row">
+      <div v-if="statusRows.length" class="grp">
+        <div class="grp-title">{{ t('enginePanel.status') }}</div>
+        <div class="stat-row">
+          <div v-for="r in statusRows" :key="r[0]" class="stat">
+            <div class="stat-k">{{ r[0] }}</div>
+            <div class="stat-v mono">{{ r[1] }}</div>
           </div>
         </div>
       </div>
 
-      <div v-if="concurrencyItems.length" class="block">
-        <div class="block-title">{{ t('enginePanel.concurrency') }}</div>
-        <div class="chips">
-          <span v-for="c in concurrencyItems" :key="c.key" class="chip mono">
-            <span class="chip-k">{{ c.label }}</span> {{ c.value }}
-          </span>
+      <div v-if="concurrencyItems.length" class="grp">
+        <div class="grp-title">{{ t('enginePanel.concurrency') }}</div>
+        <div class="stat-row">
+          <div v-for="c in concurrencyItems" :key="c.key" class="stat">
+            <div class="stat-k">{{ c.label }}</div>
+            <div class="stat-v mono">{{ c.value }}</div>
+          </div>
         </div>
       </div>
 
-      <div v-if="kvText" class="block">
-        <div class="block-title">{{ t('enginePanel.kv_cache') }}</div>
-        <div class="kv">
-          <span class="k">{{ t('enginePanel.kv_used') }}</span>
-          <span class="v mono">{{ kvText }}</span>
-        </div>
-      </div>
-    </div>
-
-    <div v-if="capabilityItems.length" class="block">
-      <div class="block-title">{{ t('enginePanel.capabilities') }}</div>
-      <div class="kv-grid">
-        <div v-for="c in capabilityItems" :key="c.key" class="kv">
-          <span class="k">{{ c.label }}</span><span class="v mono small">{{ c.value }}</span>
+      <div v-if="kvText" class="grp">
+        <div class="grp-title">{{ t('enginePanel.kv_cache') }}</div>
+        <div class="stat-row">
+          <div class="stat">
+            <div class="stat-k">{{ t('enginePanel.kv_used') }}</div>
+            <div class="stat-v mono">{{ kvText }}</div>
+          </div>
         </div>
       </div>
     </div>
 
-    <div v-if="totalsRows.length" class="block">
-      <div class="block-title">{{ t('enginePanel.totals_since_start') }}</div>
-      <div class="kv-grid">
-        <div v-for="r in totalsRows" :key="r[0]" class="kv">
-          <span class="k">{{ r[0] }}</span><span class="v mono">{{ r[1] }}</span>
+    <div v-if="capabilityItems.length" class="grp">
+      <div class="grp-title">{{ t('enginePanel.capabilities') }}</div>
+      <div class="stat-row">
+        <div v-for="c in capabilityItems" :key="c.key" class="stat" :class="{ wide: c.wide }">
+          <div class="stat-k">{{ c.label }}</div>
+          <div class="stat-v mono small" :title="c.value">{{ c.value }}</div>
         </div>
       </div>
     </div>
 
-    <div v-if="bestRows.length" class="block">
-      <div class="block-title">{{ t('enginePanel.best_since_start') }}</div>
-      <div class="kv-grid">
-        <div v-for="r in bestRows" :key="r[0]" class="kv" :title="r[2]">
-          <span class="k">{{ r[0] }}</span><span class="v mono">{{ r[1] }}</span>
+    <div v-if="totalsRows.length" class="grp">
+      <div class="grp-title">{{ t('enginePanel.totals_since_start') }}</div>
+      <div class="stat-row dense">
+        <div v-for="r in totalsRows" :key="r[0]" class="stat" :class="{ wide: r[2] }">
+          <div class="stat-k">{{ r[0] }}</div>
+          <div class="stat-v mono">{{ r[1] }}</div>
         </div>
       </div>
     </div>
 
-    <div v-if="gapsInfo" class="block">
-      <div class="block-title">{{ t('enginePanel.decode_pauses') }}</div>
-      <div class="kv">
-        <span class="k">{{ t('enginePanel.gap_max') }}</span>
-        <span class="v mono">{{ gapsInfo.max !== null ? Math.round(gapsInfo.max) + ' ms' : '—' }}</span>
-      </div>
-      <div v-if="gapsInfo.parts.length" class="kv">
-        <span class="k">{{ t('enginePanel.gap_causes') }}</span>
-        <span class="v mono small">{{ gapsInfo.parts.join(' · ') }}</span>
-      </div>
-    </div>
-
-    <div v-if="conversationRows.length" class="block">
-      <div class="block-title">{{ t('enginePanel.conversation_cache') }}</div>
-      <div class="kv-grid">
-        <div v-for="r in conversationRows" :key="r[0]" class="kv">
-          <span class="k">{{ r[0] }}</span><span class="v mono">{{ r[1] }}</span>
+    <div class="grp-row">
+      <div v-if="bestRows.length" class="grp">
+        <div class="grp-title">{{ t('enginePanel.best_since_start') }}</div>
+        <div class="stat-row">
+          <div v-for="r in bestRows" :key="r[0]" class="stat" :title="r[2]">
+            <div class="stat-k">{{ r[0] }}</div>
+            <div class="stat-v mono">{{ r[1] }}</div>
+          </div>
         </div>
       </div>
+
+      <div v-if="gapsInfo" class="grp">
+        <div class="grp-title">{{ t('enginePanel.decode_pauses') }}</div>
+        <div class="stat-row">
+          <div class="stat">
+            <div class="stat-k">{{ t('enginePanel.gap_max') }}</div>
+            <div class="stat-v mono">{{ gapsInfo.max !== null ? Math.round(gapsInfo.max) + ' ms' : '—' }}</div>
+          </div>
+        </div>
+        <div v-if="gapsInfo.parts.length" class="stat causes">
+          <div class="stat-k">{{ t('enginePanel.gap_causes') }}</div>
+          <div class="stat-v mono small">{{ gapsInfo.parts.join(' · ') }}</div>
+        </div>
+      </div>
+
+      <div v-if="conversationRows.length" class="grp">
+        <div class="grp-title">{{ t('enginePanel.conversation_cache') }}</div>
+        <div class="stat-row dense">
+          <div v-for="r in conversationRows" :key="r[0]" class="stat">
+            <div class="stat-k">{{ r[0] }}</div>
+            <div class="stat-v mono">{{ r[1] }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="showQueue" class="grp">
+        <div class="grp-title">{{ t('enginePanel.queue') }}</div>
+        <table v-if="queueRows.length" class="req-tbl">
+          <thead>
+            <tr>
+              <th>{{ t('enginePanel.th_api') }}</th>
+              <th class="num">{{ t('enginePanel.th_prompt') }}</th>
+              <th class="num">{{ t('enginePanel.th_waiting') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(q, i) in queueRows" :key="i">
+              <td class="mono">{{ q.api || '—' }}</td>
+              <td class="num mono">{{ isNum(q.prompt_tokens) ? fmtTokens(q.prompt_tokens) : '—' }}</td>
+              <td class="num mono">{{ isNum(q.waited_s) ? fmtDuration(q.waited_s) : '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div v-else-if="queuedCount !== null && queuedCount > 0" class="dim small">{{ t('enginePanel.queue_waiting', { n: queuedCount }) }}</div>
+        <div v-else class="stat-v mono empty-ok">{{ t('enginePanel.queue_empty') }}</div>
+      </div>
     </div>
 
-    <div v-if="showQueue" class="block">
-      <div class="block-title">{{ t('enginePanel.queue') }}</div>
-      <table v-if="queueRows.length" class="req-tbl">
-        <thead>
-          <tr>
-            <th>{{ t('enginePanel.th_api') }}</th>
-            <th class="num">{{ t('enginePanel.th_prompt') }}</th>
-            <th class="num">{{ t('enginePanel.th_waiting') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(q, i) in queueRows" :key="i">
-            <td class="mono">{{ q.api || '—' }}</td>
-            <td class="num mono">{{ isNum(q.prompt_tokens) ? fmtTokens(q.prompt_tokens) : '—' }}</td>
-            <td class="num mono">{{ isNum(q.waited_s) ? fmtDuration(q.waited_s) : '—' }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <div v-else-if="queuedCount !== null && queuedCount > 0" class="dim small">{{ t('enginePanel.queue_waiting', { n: queuedCount }) }}</div>
-      <div v-else class="dim small">{{ t('enginePanel.queue_empty') }}</div>
-    </div>
-
-    <div v-if="requests.length" class="block">
-      <div class="block-title">{{ t('enginePanel.recent_requests') }}</div>
+    <div v-if="requests.length" class="grp">
+      <div class="grp-title">{{ t('enginePanel.recent_requests') }}</div>
       <RequestExplorer
         :requests="requests"
         :selected-id="selectedRequestId"
@@ -243,7 +255,12 @@ const capabilityItems = computed(() => {
     }
   }
   if (Array.isArray(st.value.dialects) && st.value.dialects.length) {
-    items.push({ key: 'dialects', label: t('enginePanel.dialects'), value: st.value.dialects.join(', ') })
+    items.push({
+      key: 'dialects',
+      label: t('enginePanel.dialects'),
+      value: st.value.dialects.join(', '),
+      wide: true
+    })
   }
   return items
 })
@@ -277,7 +294,7 @@ const totalsRows = computed(() => {
     rows.push([t('enginePanel.avg_read'), `${(read / (tt.prompt_ms / 1000)).toFixed(0)} t/s`])
   }
   if (isNum(tt.since) && tt.since > 0) {
-    rows.push([t('enginePanel.counting_since'), new Date(tt.since * 1000).toLocaleString()])
+    rows.push([t('enginePanel.counting_since'), new Date(tt.since * 1000).toLocaleString(), true])
   }
   return rows
 })
@@ -346,46 +363,75 @@ const requests = computed(() => (Array.isArray(tm.value.requests) ? tm.value.req
 </script>
 
 <style scoped>
-.engine { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+.engine {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .panel-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .head-meta { color: var(--text); }
 .progress-wrap { display: flex; align-items: center; gap: 8px; }
 .progress-wrap .bar { flex: 1; }
-.engine-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 20px; }
-.block { min-width: 0; }
-.block-title {
-  font-size: 10px;
-  letter-spacing: 1px;
+
+/* top groups sit side by side; full-width groups below */
+.grp-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 8px; min-width: 0; }
+.grp {
+  min-width: 0;
+  border: 1px solid var(--hairline, var(--card-border));
+  border-radius: 8px;
+  padding: 8px 10px 9px;
+  background: color-mix(in srgb, var(--card-bg) 45%, transparent);
+}
+.grp-title {
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-faint);
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
-.kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 18px; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  padding: 2px 8px;
-  border: 1px solid var(--card-border);
-  border-radius: 6px;
-  background: rgba(16, 24, 40, 0.55);
+/* stat cells: label above value, values column-aligned (no stretched rows) */
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(110px, 100%), 1fr));
+  gap: 6px 12px;
+  min-width: 0;
+}
+.stat-row.dense { grid-template-columns: repeat(auto-fill, minmax(min(120px, 100%), 1fr)); }
+.stat { min-width: 0; }
+.stat.wide { grid-column: 1 / -1; }
+.stat.causes { margin-top: 6px; }
+.stat-k {
+  font-size: 9px;
+  color: var(--text-faint);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stat-v {
   font-size: 12px;
+  color: var(--text);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
-.chip-k { color: var(--text-dim); font-size: 10px; }
-.tbl-wrap { overflow-x: auto; }
+.stat-v.small { font-size: 11px; color: var(--text-dim); }
+.stat-v.empty-ok { color: var(--text-dim); }
+.empty-ok { font-size: 12px; }
+
 .req-tbl { width: 100%; border-collapse: collapse; font-size: 11px; }
 .req-tbl th {
   text-align: left;
   color: var(--text-faint);
   font-weight: 500;
   padding: 3px 8px;
-  border-bottom: 1px solid rgba(143, 163, 200, 0.15);
+  border-bottom: 1px solid var(--hairline, rgba(143, 163, 200, 0.15));
   white-space: nowrap;
 }
 .req-tbl td {
   padding: 3px 8px;
-  border-bottom: 1px solid rgba(143, 163, 200, 0.07);
+  border-bottom: 1px solid var(--hairline, rgba(143, 163, 200, 0.07));
   white-space: nowrap;
   color: var(--text);
 }
