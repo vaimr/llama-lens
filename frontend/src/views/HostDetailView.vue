@@ -128,6 +128,17 @@
           </div>
         </section>
 
+        <!-- ============ 引擎与遥测区（仅后端提供时显示） ============ -->
+        <section v-if="hasEngineData">
+          <div class="section-title">{{ t('hostDetail.engine_status') }}</div>
+          <EngineTelemetryPanel
+            :status="engineStatus"
+            :telemetry="engineTelemetry"
+            :model-status="model.status || ''"
+            :now="snap.ts"
+          />
+        </section>
+
         <!-- ============ 进程区 ============ -->
         <section>
           <div class="section-title">{{ t('hostDetail.processes') }}</div>
@@ -206,6 +217,7 @@ import NetPanel from '../components/NetPanel.vue'
 import LlamaProcessCard from '../components/LlamaProcessCard.vue'
 import TopProcessTable from '../components/TopProcessTable.vue'
 import ModelInfoCard from '../components/ModelInfoCard.vue'
+import EngineTelemetryPanel from '../components/EngineTelemetryPanel.vue'
 import SlotTable from '../components/SlotTable.vue'
 import TrendChart from '../components/TrendChart.vue'
 import EventFeed from '../components/EventFeed.vue'
@@ -241,6 +253,11 @@ const backendType = computed(() => (snap.value && snap.value.llama.backend_type)
 const hostSpeed = computed(() => (snap.value ? (llama.value.gen_speed_tps || 0) : null))
 watch(hostSpeed, (v) => { if (v !== null) globalSpeed.value = v }, { immediate: true })
 const model = computed(() => llama.value.model || {})
+const engineStatus = computed(() => llama.value.status || {})
+const engineTelemetry = computed(() => llama.value.telemetry || {})
+const hasEngineData = computed(() =>
+  Object.keys(engineStatus.value).length > 0 || Object.keys(engineTelemetry.value).length > 0
+)
 const modelName = computed(() => (model.value.name || model.value.path || '').split('/').pop())
 const modelTitle = computed(() => model.value.name || model.value.path || '')
 const modelPath = computed(() => model.value.path || '')

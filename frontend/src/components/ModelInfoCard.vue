@@ -8,6 +8,7 @@
     <template v-if="hasData">
       <div class="model-name-row">
         <span class="mname">{{ model.name || '—' }}</span>
+        <span v-if="statusText" class="badge small" :class="statusClass">{{ statusText }}</span>
         <span v-if="model.ftype" class="badge dim mono">{{ model.ftype }}</span>
       </div>
       <div class="kv"><span class="k">{{ t('modelInfo.path') }}</span><span class="v mono">{{ model.path || '—' }}<CopyButton v-if="model.path" :value="model.path" /></span></div>
@@ -32,6 +33,22 @@
       <div v-if="capabilities.length" class="kv">
         <span class="k">{{ t('modelInfo.capabilities') }}</span>
         <span class="v mono small">{{ capabilities.join(', ') }}</span>
+      </div>
+      <div v-if="reasoningText" class="kv">
+        <span class="k">{{ t('modelInfo.reasoning') }}</span>
+        <span class="v mono small">{{ reasoningText }}</span>
+      </div>
+      <div v-if="kvText" class="kv">
+        <span class="k">{{ t('modelInfo.kv_types') }}</span>
+        <span class="v mono small">{{ kvText }}</span>
+      </div>
+      <div v-if="slotsText" class="kv">
+        <span class="k">{{ t('modelInfo.slots') }}</span>
+        <span class="v mono">{{ slotsText }}</span>
+      </div>
+      <div v-if="model.source" class="kv">
+        <span class="k">{{ t('modelInfo.source') }}</span>
+        <span class="v mono small">{{ model.source }}</span>
       </div>
     </template>
     <div v-else class="placeholder"><span class="icon">⌁</span>{{ t('modelInfo.no_data') }}</div>
@@ -63,6 +80,42 @@ const mmprojText = computed(() => {
 })
 const modalities = computed(() => props.model.modalities || {})
 const capabilities = computed(() => props.model.capabilities || [])
+
+const statusKey = computed(() => {
+  if (props.model.asleep) return 'asleep'
+  return props.model.status || ''
+})
+const statusText = computed(() => {
+  const k = statusKey.value
+  if (!k) return ''
+  const key = `enginePanel.state_${k}`
+  const txt = t(key)
+  return txt === key ? k : txt
+})
+const statusClass = computed(() => {
+  if (statusKey.value === 'loaded') return 'ok'
+  if (statusKey.value === 'loading') return 'warn'
+  return 'dim'
+})
+const reasoningText = computed(() => {
+  const efforts = props.model.reasoning ? props.model.reasoning.supported_efforts : null
+  if (!Array.isArray(efforts) || !efforts.length) return ''
+  const def = props.model.reasoning.default_effort
+  return def ? `${efforts.join(', ')} (${def})` : efforts.join(', ')
+})
+const kvText = computed(() => {
+  const kv = props.model.kv
+  const basalt = props.model.basalt || {}
+  const active = basalt.kv || (kv && kv.default) || ''
+  const supported = kv && Array.isArray(kv.supported) ? kv.supported : []
+  if (active && supported.length) return `${active} · ${supported.join(', ')}`
+  return active || supported.join(', ')
+})
+const slotsText = computed(() => {
+  const b = props.model.basalt || {}
+  const n = b.slots !== undefined && b.slots !== null ? b.slots : props.model.total_slots
+  return n !== undefined && n !== null ? String(n) : ''
+})
 </script>
 
 <style scoped>
