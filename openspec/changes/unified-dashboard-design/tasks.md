@@ -14,8 +14,8 @@
 
 ## 3. Frontend slot and speculative decoding
 
-- [ ] 3.1 Context composition stacked bar (cached / freshly-read / generated segments, unknown segments hidden — never zero-filled, theme colors); verify: component tests with cached present and cached absent, and the identical bar renders for both backends when data is equal.
-- [ ] 3.2 Speculative-decoding detail: acceptance-position histogram + tokens-per-step gated on `accept_pos`/`accept_hist`/`draft_len` presence; llama.cpp aggregate MTP gauge untouched; verify: component tests with and without draft fields, and the no-draft view renders unchanged.
+- [x] 3.1 Context composition stacked bar (cached / freshly-read / generated segments, unknown segments hidden — never zero-filled, theme colors); verify: component tests with cached present and cached absent, and the identical bar renders for both backends when data is equal.
+- [x] 3.2 Speculative-decoding detail: acceptance-position histogram + tokens-per-step gated on `accept_pos`/`accept_hist`/`draft_len` presence; llama.cpp aggregate MTP gauge untouched; verify: component tests with and without draft fields, and the no-draft view renders unchanged.
 
 ## 4. Frontend footer, keyboard, badge, robustness
 

@@ -250,7 +250,15 @@ export default {
     speculative_decoding: '投机解码',
     task_id: '任务 ID',
     ttft: 'TTFT',
-    sampling_params: '采样参数'
+    sampling_params: '采样参数',
+    context_composition: '上下文组成',
+    seg_cached: '缓存',
+    seg_read: '提示读取',
+    seg_generated: '生成',
+    accept_positions: '按位置接受率',
+    position_n: '位置 {n}',
+    tokens_per_step: '每步 Token',
+    accept_history: '草稿接受历史'
   },
   topBar: {
     back: '← 门户',

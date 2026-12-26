@@ -250,7 +250,15 @@ export default {
     speculative_decoding: 'Speculative Decoding',
     task_id: 'Task ID',
     ttft: 'TTFT',
-    sampling_params: 'Sampling Params'
+    sampling_params: 'Sampling Params',
+    context_composition: 'Context composition',
+    seg_cached: 'Cached',
+    seg_read: 'Prompt read',
+    seg_generated: 'Generated',
+    accept_positions: 'Acceptance by position',
+    position_n: 'position {n}',
+    tokens_per_step: 'Tokens / step',
+    accept_history: 'Draft acceptance history'
   },
   topBar: {
     back: 'Back',

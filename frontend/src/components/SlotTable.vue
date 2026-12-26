@@ -24,6 +24,54 @@
         <div v-if="slot.ttft_s !== null && slot.ttft_s !== undefined" class="kv"><span class="k">{{ t('slotTable.ttft') }}</span><span class="v mono">{{ Number(slot.ttft_s).toFixed(2) }} s</span></div>
       </div>
 
+      <div v-if="contextSegments(slot).length" class="ctx-composition">
+        <div class="ctx-bar" :aria-label="t('slotTable.context_composition')">
+          <i
+            v-for="seg in contextSegments(slot)"
+            :key="seg.key"
+            class="ctx-seg"
+            :class="'seg-' + seg.key"
+            :style="{ width: seg.pct + '%' }"
+            :title="`${t('slotTable.seg_' + seg.key)}: ${fmtNum(seg.value)}`"
+          ></i>
+        </div>
+        <div class="ctx-legend mono">
+          <span v-for="seg in contextSegments(slot)" :key="seg.key" class="ctx-legend-item">
+            <i class="ctx-dot" :class="'seg-' + seg.key"></i>{{ t('slotTable.seg_' + seg.key) }} {{ fmtNum(seg.value) }}
+          </span>
+        </div>
+      </div>
+
+      <div v-if="hasDraftDetail(slot)" class="draft-detail">
+        <div v-if="acceptPositions(slot).length" class="draft-block">
+          <span class="k">{{ t('slotTable.accept_positions') }}</span>
+          <div class="pos-hist">
+            <i
+              v-for="(p, i) in acceptPositions(slot)"
+              :key="i"
+              class="pos-bar"
+              :style="{ height: Math.max(2, Math.min(100, p * 100)) + '%' }"
+              :title="`${t('slotTable.position_n', { n: i + 1 })} · ${(p * 100).toFixed(1)}%`"
+            ></i>
+          </div>
+        </div>
+        <div v-if="acceptHistory(slot).length" class="draft-block">
+          <span class="k">{{ t('slotTable.accept_history') }}</span>
+          <div class="hist-strip" :aria-label="t('slotTable.accept_history')">
+            <i
+              v-for="(h, i) in acceptHistory(slot)"
+              :key="i"
+              class="hist-tick"
+              :style="{ height: histHeight(slot, h) + '%' }"
+            ></i>
+          </div>
+        </div>
+        <div v-if="tokensPerStep(slot) !== null" class="kv">
+          <span class="k">{{ t('slotTable.tokens_per_step') }}</span>
+          <span class="v mono tokens-step">{{ tokensPerStep(slot).toFixed(2) }}</span>
+        </div>
+      </div>
+
       <div v-if="hitParts(slot).length" class="kv">
         <span class="k">{{ t('slotTable.cache_hit') }}</span>
         <span class="v mono">
@@ -114,6 +162,66 @@ function draftRate(slot) {
   if (accepted === null || accepted === undefined) return null
   return (accepted / offered) * 100
 }
+// Context composition stacked bar (design D-4): only segments the backend
+// actually supplies are rendered; unknown cached count is hidden, never zero-filled.
+function isCount(v) {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0
+}
+function contextSegments(slot) {
+  const defs = [
+    ['cached', slot.n_prompt_tokens_cache],
+    ['read', slot.n_prompt_tokens_processed],
+    ['generated', slot.n_decoded]
+  ]
+  const segs = []
+  for (const [key, v] of defs) {
+    if (isCount(v)) segs.push({ key, value: v })
+  }
+  const total = segs.reduce((a, s) => a + s.value, 0)
+  if (total <= 0) return []
+  return segs.map((s) => ({ ...s, pct: (s.value / total) * 100 }))
+}
+
+// Speculative-decoding detail (design D-5): presence-gated; absent fields
+// render nothing, so a no-draft slot looks exactly as before.
+function acceptPositions(slot) {
+  const arr = slot.accept_pos
+  if (!Array.isArray(arr)) return []
+  return arr.filter((v) => typeof v === 'number' && Number.isFinite(v))
+}
+function acceptHistory(slot) {
+  const arr = slot.accept_hist
+  if (!Array.isArray(arr)) return []
+  return arr.filter((v) => typeof v === 'number' && Number.isFinite(v))
+}
+function histHeight(slot, v) {
+  const max = Math.max(...acceptHistory(slot), 0)
+  if (max <= 0) return 0
+  return Math.max(4, Math.min(100, (v / max) * 100))
+}
+function acceptanceFraction(slot) {
+  const offered = slot.drafts_offered
+  const accepted = slot.drafts_accepted
+  if (typeof offered === 'number' && offered > 0 &&
+      typeof accepted === 'number' && Number.isFinite(accepted)) {
+    return accepted / offered
+  }
+  const pos = acceptPositions(slot)
+  if (!pos.length) return null
+  return pos.reduce((a, b) => a + b, 0) / pos.length
+}
+function tokensPerStep(slot) {
+  const dl = slot.draft_len
+  if (typeof dl !== 'number' || !Number.isFinite(dl) || dl < 0) return null
+  const acc = acceptanceFraction(slot)
+  if (acc === null) return null
+  return 1 + dl * acc
+}
+function hasDraftDetail(slot) {
+  return acceptPositions(slot).length > 0 ||
+    acceptHistory(slot).length > 0 ||
+    tokensPerStep(slot) !== null
+}
 // Cache-hit breakdown: hit.vram / hit.peer / hit.cpu — 0–1 fractions, rendered as %
 function hitParts(slot) {
   const h = slot.hit
@@ -136,4 +244,38 @@ function hitParts(slot) {
 .flag { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; padding: 1px 0; }
 .fk { color: var(--text-dim); }
 .fv { color: var(--text); text-align: right; word-break: break-all; }
+.ctx-composition { margin: 6px 0; }
+.ctx-bar {
+  display: flex;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(143, 163, 200, 0.12);
+}
+.ctx-seg { display: block; height: 100%; }
+.ctx-seg.seg-cached, .ctx-dot.seg-cached { background: var(--cyan); }
+.ctx-seg.seg-read, .ctx-dot.seg-read { background: var(--amber); }
+.ctx-seg.seg-generated, .ctx-dot.seg-generated { background: var(--green); }
+.ctx-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; font-size: 10px; color: var(--text-faint); }
+.ctx-legend-item { display: inline-flex; align-items: center; gap: 4px; }
+.ctx-dot { display: inline-block; width: 7px; height: 7px; border-radius: 2px; }
+.draft-detail { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.draft-block { display: flex; align-items: flex-end; gap: 10px; }
+.draft-block .k { font-size: 11px; color: var(--text-faint); flex: none; }
+.pos-hist, .hist-strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 26px;
+  flex: 1;
+  min-width: 0;
+}
+.pos-bar {
+  flex: 1;
+  min-width: 3px;
+  max-width: 12px;
+  background: var(--green);
+  border-radius: 1px 1px 0 0;
+}
+.hist-tick { flex: 1; min-width: 1px; background: var(--cyan); opacity: 0.55; border-radius: 1px 1px 0 0; }
 </style>

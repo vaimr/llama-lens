@@ -250,7 +250,15 @@ export default {
     speculative_decoding: 'Speculative decoding',
     task_id: 'ID задачи',
     ttft: 'TTFT',
-    sampling_params: 'Параметры сэмплинга'
+    sampling_params: 'Параметры сэмплинга',
+    context_composition: 'Состав контекста',
+    seg_cached: 'Из кэша',
+    seg_read: 'Прочитано',
+    seg_generated: 'Сгенерировано',
+    accept_positions: 'Принятие по позициям',
+    position_n: 'позиция {n}',
+    tokens_per_step: 'Токенов / шаг',
+    accept_history: 'История принятия черновиков'
   },
   topBar: {
     back: 'Назад',
