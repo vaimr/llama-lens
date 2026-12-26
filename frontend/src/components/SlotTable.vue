@@ -9,7 +9,7 @@
       </div>
 
       <div class="grid2">
-        <div class="kv"><span class="k">{{ t('slotTable.task_id') }}</span><span class="v mono">#{{ slot.id_task ?? '—' }}</span></div>
+        <div class="kv"><span class="k">{{ t('slotTable.task_id') }}</span><span class="v mono">#{{ slot.id_task ?? '—' }}<CopyButton v-if="slot.id_task !== null && slot.id_task !== undefined && slot.id_task >= 0" :value="String(slot.id_task)" /></span></div>
         <div class="kv"><span class="k">n_ctx</span><span class="v mono">{{ fmtNum(slot.n_ctx) }}</span></div>
         <div class="kv"><span class="k">Prompt tokens</span><span class="v mono">{{ fmtNum(slot.n_prompt_tokens) }}</span></div>
         <div class="kv"><span class="k">{{ t('slotTable.processed_cached') }}</span><span class="v mono">{{ fmtNum(slot.n_prompt_tokens_processed) }} / {{ fmtNum(slot.n_prompt_tokens_cache) }}</span></div>
@@ -108,6 +108,7 @@
 import { ref } from 'vue'
 import { fmtNum } from '../utils'
 import { t } from '../i18n'
+import CopyButton from './CopyButton.vue'
 
 const props = defineProps({
   slots: { type: Array, default: () => [] }

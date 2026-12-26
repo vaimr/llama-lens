@@ -2,14 +2,15 @@
   <div class="feed glass" :class="{ fill }">
     <div class="feed-head">
       <span class="section-title" style="margin: 0">{{ t('eventFeed.title') }}</span>
+      <span class="hint mono">{{ t('eventFeed.key_hints') }}</span>
       <span class="mono faint small">{{ events.length }} / 200</span>
     </div>
-    <div ref="box" class="feed-box mono">
+    <div ref="box" class="feed-box mono" tabindex="0">
       <div
         v-for="(e, i) in events"
         :key="e.ts + '-' + i"
         class="feed-line"
-        :class="{ 'event-new': i < 3 && events.length > 1, fade: i > 160 }"
+        :class="{ 'event-new': i < 3 && events.length > 1, fade: i > 160, selected: selectedIndex === i }"
       >
         <span class="ts">{{ fmtTimeShort(e.ts) }}</span>
         <span class="lv" :class="'lv-' + e.level">[{{ e.level.toUpperCase() }}]</span>
@@ -22,9 +23,10 @@
 </template>
 
 <script setup>
-import { ref, watch, nextTick, computed } from 'vue'
+import { ref, watch, nextTick, computed, onMounted, onBeforeUnmount } from 'vue'
 import { fmtTimeShort } from '../utils'
 import { t, formatEvent } from '../i18n'
+import { shouldIgnoreShortcut, nextEventSelection } from '../keyboard'
 
 const props = defineProps({
   events: { type: Array, default: () => [] },
@@ -34,6 +36,50 @@ const props = defineProps({
 const box = ref(null)
 const atBottom = ref(true)
 const hasNew = ref(false)
+const selectedIndex = ref(null)
+
+function focusStream() {
+  const b = box.value
+  if (!b) return
+  if (typeof b.focus === 'function') b.focus()
+  if (typeof b.scrollIntoView === 'function') b.scrollIntoView({ block: 'nearest' })
+}
+
+function onKeydown(e) {
+  if (e.key !== 'j' && e.key !== 'k') return
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (typeof document !== 'undefined' && shouldIgnoreShortcut(document.activeElement)) return
+  const len = props.events ? props.events.length : 0
+  if (!len) return
+  e.preventDefault()
+  selectedIndex.value = nextEventSelection(selectedIndex.value, len, e.key)
+  nextTick(() => {
+    const b = box.value
+    if (!b || typeof b.querySelectorAll !== 'function') return
+    const line = b.querySelectorAll('.feed-line')[selectedIndex.value]
+    if (line && typeof line.scrollIntoView === 'function') {
+      line.scrollIntoView({ block: 'nearest' })
+    }
+  })
+}
+
+onMounted(() => {
+  if (typeof window !== 'undefined') window.addEventListener('keydown', onKeydown)
+})
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') window.removeEventListener('keydown', onKeydown)
+})
+
+watch(
+  () => props.events.length,
+  (len) => {
+    if (selectedIndex.value !== null && selectedIndex.value >= len) {
+      selectedIndex.value = len ? len - 1 : null
+    }
+  }
+)
+
+defineExpose({ focusStream })
 
 function isNearBottom() {
   const b = box.value
@@ -88,6 +134,22 @@ watch(
 }
 .feed-line { display: flex; gap: 8px; white-space: nowrap; }
 .feed-line.fade { opacity: 0.45; }
+.feed-line.selected {
+  background: rgba(0, 229, 255, 0.12);
+  outline: 1px solid rgba(0, 229, 255, 0.35);
+  border-radius: 3px;
+}
+.feed-box:focus { outline: 1px solid var(--card-border-hover); }
+.hint {
+  margin-left: auto;
+  margin-right: 10px;
+  font-size: 9px;
+  color: var(--text-faint);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
 .ts { color: var(--text-faint); flex: none; }
 .lv { flex: none; width: 62px; }
 .lv.lv-info { color: var(--green); }

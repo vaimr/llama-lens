@@ -10,7 +10,7 @@
         <span class="mname">{{ model.name || '—' }}</span>
         <span v-if="model.ftype" class="badge dim mono">{{ model.ftype }}</span>
       </div>
-      <div class="kv"><span class="k">{{ t('modelInfo.path') }}</span><span class="v mono">{{ model.path || '—' }}</span></div>
+      <div class="kv"><span class="k">{{ t('modelInfo.path') }}</span><span class="v mono">{{ model.path || '—' }}<CopyButton v-if="model.path" :value="model.path" /></span></div>
       <div class="grid2">
         <div class="kv"><span class="k">{{ t('modelInfo.parameters') }}</span><span class="v mono">{{ paramsText }}</span></div>
         <div class="kv"><span class="k">{{ t('modelInfo.embedding') }}</span><span class="v mono">{{ fmtNum(model.n_embd) }}</span></div>
@@ -42,6 +42,7 @@
 import { computed } from 'vue'
 import { fmtNum, fmtBytes, fmtParams } from '../utils'
 import { t } from '../i18n'
+import CopyButton from './CopyButton.vue'
 
 const props = defineProps({
   model: { type: Object, default: () => ({}) }

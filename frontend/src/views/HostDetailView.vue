@@ -90,8 +90,16 @@
         <section>
           <div class="section-title">{{ t('hostDetail.live_tasks') }}</div>
           <div class="task-row">
-            <LlamaStateCard :log="snap.llama.log" :online="llamaOnline" :slots="slots" :flags="flags" :now="snap.ts" />
-            <EventFeed :events="events" fill />
+            <LlamaStateCard
+              :log="snap.llama.log"
+              :online="llamaOnline"
+              :slots="slots"
+              :flags="flags"
+              :now="snap.ts"
+              :backend-type="backendType"
+              :speed-source="llama.speed_source || ''"
+            />
+            <EventFeed ref="eventFeedRef" :events="events" fill />
           </div>
         </section>
 
@@ -164,6 +172,13 @@
       </template>
     </main>
 
+    <DetailFooter
+      v-if="snap"
+      :events="events"
+      :stats="snap.stats || null"
+      @focus-events="focusEvents"
+    />
+
     <div v-if="mode === 'paused'" class="paused-watermark"><span>{{ t('hostDetail.paused') }}</span></div>
   </div>
 </template>
@@ -194,12 +209,19 @@ import ModelInfoCard from '../components/ModelInfoCard.vue'
 import SlotTable from '../components/SlotTable.vue'
 import TrendChart from '../components/TrendChart.vue'
 import EventFeed from '../components/EventFeed.vue'
+import DetailFooter from '../components/DetailFooter.vue'
 import { t } from '../i18n'
 
 const props = defineProps({ id: { type: String, required: true } })
 
 const { snapshot, connected, degraded, mode, setMode } = useHostStream(props.id)
 const snap = computed(() => snapshot.value)
+const eventFeedRef = ref(null)
+
+function focusEvents() {
+  const feed = eventFeedRef.value
+  if (feed && typeof feed.focusStream === 'function') feed.focusStream()
+}
 
 // ---------------- 基础字段 ----------------
 const hostName = computed(() => (snap.value ? snap.value.host.name : props.id))

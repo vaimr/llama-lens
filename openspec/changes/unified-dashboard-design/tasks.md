@@ -19,11 +19,11 @@
 
 ## 4. Frontend footer, keyboard, badge, robustness
 
-- [ ] 4.1 Footer ticker (newest event line, activation focuses the event stream, empty-state placeholder) + session totals strip fed by task 1.3 keys; verify: component test covers the three ticker states and totals rendering.
-- [ ] 4.2 Keyboard layer: `j`/`k` event-stream selection with a visible hint chip; shortcuts ignored while an input/textarea/contenteditable has focus; verify: unit test covers the activeElement guard and a manual keypress check passes.
-- [ ] 4.3 Data-source badge (D16 fix): three derived labels (log stream / API / fallback diff) from log availability + backend type + degraded mode, replacing the unconditional "Log Live" label; verify: component test covers all three cases on both backend types with en/ru/zh strings.
-- [ ] 4.4 Clipboard fallback across all copy controls (clipboard API → textarea + execCommand → copied feedback in i18n); verify: test exercises the fallback path and manual copy works on a plain-HTTP origin.
-- [ ] 4.5 Locale parity sweep: compare key sets across the en/ru/zh locale files for every string added in this change; verify: the key-set comparison command reports no missing keys in any locale.
+- [x] 4.1 Footer ticker (newest event line, activation focuses the event stream, empty-state placeholder) + session totals strip fed by task 1.3 keys; verify: component test covers the three ticker states and totals rendering.
+- [x] 4.2 Keyboard layer: `j`/`k` event-stream selection with a visible hint chip; shortcuts ignored while an input/textarea/contenteditable has focus; verify: unit test covers the activeElement guard and a manual keypress check passes.
+- [x] 4.3 Data-source badge (D16 fix): three derived labels (log stream / API / fallback diff) from log availability + backend type + degraded mode, replacing the unconditional "Log Live" label; verify: component test covers all three cases on both backend types with en/ru/zh strings.
+- [x] 4.4 Clipboard fallback across all copy controls (clipboard API → textarea + execCommand → copied feedback in i18n); verify: test exercises the fallback path and manual copy works on a plain-HTTP origin.
+- [x] 4.5 Locale parity sweep: compare key sets across the en/ru/zh locale files for every string added in this change; verify: the key-set comparison command reports no missing keys in any locale.
 
 ## 5. Integration and wrap-up
 

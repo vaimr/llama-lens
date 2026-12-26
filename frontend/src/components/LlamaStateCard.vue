@@ -2,15 +2,14 @@
   <div class="state-card glass" :class="cardClass">
     <div class="head">
       <span class="phase" :class="phaseClass">{{ phaseText }}</span>
-      <span v-if="logAvailable" class="badge ok small">{{ t('llamaState.log_live') }}</span>
-      <span v-else class="badge dim small">{{ t('llamaState.log_unavailable') }}</span>
+      <span class="badge small" :class="sourceBadgeClass">{{ sourceLabel }}</span>
       <span v-if="elapsedText" class="elapsed mono small">{{ t('llamaState.running') }} {{ elapsedText }}</span>
     </div>
 
     <template v-if="logAvailable">
       <div class="kv" v-if="state.task_id !== null && state.task_id !== undefined">
         <span class="k">{{ t('llamaState.task_id') }}</span>
-        <span class="v mono">#{{ state.task_id }}<span v-if="state.is_child" class="dim"> · {{ t('llamaState.child_task') }}</span>
+        <span class="v mono">#{{ state.task_id }}<CopyButton :value="String(state.task_id)" /><span v-if="state.is_child" class="dim"> · {{ t('llamaState.child_task') }}</span>
           <template v-if="slotInfo">
             <span class="slot-nav">
               <button class="slot-btn slot-prev" :title="t('llamaState.slot_prev')" @click="slotIdx = Math.max(0, slotIdx - 1)" :disabled="slots.length <= 1">‹</button>
@@ -152,16 +151,31 @@
 import { computed, watch, ref } from 'vue'
 import { fmtNum, fmtDuration } from '../utils'
 import { t } from '../i18n'
+import { dataSourceKind } from '../presentation'
+import CopyButton from './CopyButton.vue'
 
 const props = defineProps({
   log: { type: Object, default: () => ({}) },
   online: { type: Boolean, default: false },
   slots: { type: Array, default: () => [] },
   flags: { type: Object, default: () => ({}) },
-  now: { type: Number, default: 0 }
+  now: { type: Number, default: 0 },
+  backendType: { type: String, default: '' },
+  speedSource: { type: String, default: '' }
 })
 
 const logAvailable = computed(() => !!(props.log && props.log.available))
+const sourceKind = computed(() => dataSourceKind({
+  logAvailable: logAvailable.value,
+  backendType: props.backendType,
+  speedSource: props.speedSource
+}))
+const sourceLabel = computed(() => {
+  if (sourceKind.value === 'api') return t('llamaState.source_api')
+  if (sourceKind.value === 'fallback') return t('llamaState.source_fallback')
+  return t('llamaState.source_log')
+})
+const sourceBadgeClass = computed(() => (sourceKind.value === 'fallback' ? 'warn' : 'ok'))
 const state = computed(() => (props.log && props.log.state) || {})
 const lastTask = computed(() => (props.log && props.log.last_task) || null)
 const ctx = computed(() => (props.log && props.log.context) || {})

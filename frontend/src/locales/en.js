@@ -5,6 +5,10 @@ export default {
     ru: 'РУ',
     zh: 'ZH'
   },
+  common: {
+    copy: 'Copy',
+    copied: 'Copied'
+  },
   brand: {
     name: 'LlamaLens',
     sub: 'llama-server real-time monitoring'
@@ -54,6 +58,7 @@ export default {
     title: 'Event Stream',
     no_events: 'No events yet',
     new_events: 'New Events',
+    key_hints: 'j / k navigate',
     // Event message templates (filled with {id}, {n_tokens}, etc.)
     ev_llama_up: 'llama online',
     ev_llama_up_model: 'llama online · Model: {model}',
@@ -70,6 +75,14 @@ export default {
     ev_alert_warn: '{name} {op} {threshold} ({tag})',
     ev_alert_recovery: '{name} back to normal',
     ev_gpu_alert_warn: 'GPU{idx} {kind} {op} {threshold} ({tag})',
+  },
+  footer: {
+    ticker_label: 'Newest event — focus event stream',
+    no_events: 'No events yet',
+    events_unavailable: 'Events unavailable',
+    requests: 'Requests',
+    prompt_tokens: 'Prompt',
+    generated_tokens: 'Generated'
   },
   gpuPanel: {
     utilization: 'Utilization',
@@ -167,6 +180,9 @@ export default {
     log_live: 'Log Live',
     log_unavailable: 'Log Unavailable',
     log_unavailable_api: 'Logs unavailable, using API data',
+    source_log: 'Log Live',
+    source_api: 'API',
+    source_fallback: 'Fallback',
     task_id: 'Task ID',
     child_task: 'Child Task',
     slot: 'Slot',

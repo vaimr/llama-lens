@@ -5,6 +5,10 @@ export default {
     ru: 'РУ',
     zh: 'ZH'
   },
+  common: {
+    copy: 'Копировать',
+    copied: 'Скопировано'
+  },
   brand: {
     name: 'LlamaLens',
     sub: 'мониторинг llama-server в реальном времени'
@@ -54,6 +58,7 @@ export default {
     title: 'Поток событий',
     no_events: 'Событий пока нет',
     new_events: 'Новые события',
+    key_hints: 'j / k навигация',
     // Шаблоны сообщений событий (подставляются {id}, {n_tokens} и т.д.)
     ev_llama_up: 'llama онлайн',
     ev_llama_up_model: 'llama онлайн · Модель: {model}',
@@ -70,6 +75,14 @@ export default {
     ev_alert_warn: '{name} {op} {threshold} ({tag})',
     ev_alert_recovery: '{name} вернулся в норму',
     ev_gpu_alert_warn: 'GPU{idx} {kind} {op} {threshold} ({tag})',
+  },
+  footer: {
+    ticker_label: 'Последнее событие — перейти к потоку событий',
+    no_events: 'Событий пока нет',
+    events_unavailable: 'События недоступны',
+    requests: 'Запросы',
+    prompt_tokens: 'Промпт',
+    generated_tokens: 'Сгенерировано'
   },
   gpuPanel: {
     utilization: 'Загрузка',
@@ -167,6 +180,9 @@ export default {
     log_live: 'Лог: онлайн',
     log_unavailable: 'Лог недоступен',
     log_unavailable_api: 'Логи недоступны, используются данные API',
+    source_log: 'Лог: онлайн',
+    source_api: 'API',
+    source_fallback: 'Фолбэк',
     task_id: 'ID задачи',
     child_task: 'Дочерняя задача',
     slot: 'Слот',

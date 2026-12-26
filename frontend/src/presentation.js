@@ -50,3 +50,11 @@ export function formatAge(seconds, t) {
   const s = Math.max(0, Math.round(seconds))
   return t('barCard.age_ago', { seconds: s })
 }
+
+// Data-source badge (design D-8): three derived labels
+// log stream / API-synthesized / slot-diff fallback.
+export function dataSourceKind({ logAvailable, backendType, speedSource }) {
+  if (backendType === 'basalt') return 'api'
+  if (logAvailable) return 'log'
+  return 'fallback'
+}

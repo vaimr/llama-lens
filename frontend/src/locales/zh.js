@@ -5,6 +5,10 @@ export default {
     ru: 'РУ',
     zh: '中文'
   },
+  common: {
+    copy: '复制',
+    copied: '已复制'
+  },
   brand: {
     name: 'llama灵境',
     sub: 'llama-server 实时监控'
@@ -54,6 +58,7 @@ export default {
     title: '事件流',
     no_events: '暂无事件',
     new_events: '新事件',
+    key_hints: 'j / k 导航',
     // 事件消息模板（填充 {id}, {n_tokens} 等）
     ev_llama_up: 'llama 在线',
     ev_llama_up_model: 'llama 在线 · 模型: {model}',
@@ -70,6 +75,14 @@ export default {
     ev_alert_warn: '{name} {op} {threshold} ({tag})',
     ev_alert_recovery: '{name} 恢复正常',
     ev_gpu_alert_warn: 'GPU{idx} {kind} {op} {threshold} ({tag})',
+  },
+  footer: {
+    ticker_label: '最新事件 — 聚焦事件流',
+    no_events: '暂无事件',
+    events_unavailable: '事件不可用',
+    requests: '请求',
+    prompt_tokens: '提示',
+    generated_tokens: '生成'
   },
   gpuPanel: {
     utilization: '利用率',
@@ -167,6 +180,9 @@ export default {
     log_live: '日志实时',
     log_unavailable: '日志不可用',
     log_unavailable_api: '日志不可用，使用 API 数据',
+    source_log: '日志实时',
+    source_api: 'API',
+    source_fallback: '回退',
     task_id: '任务 ID',
     child_task: '子任务',
     slot: 'slot',
