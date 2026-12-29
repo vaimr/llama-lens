@@ -41,7 +41,8 @@ export default {
   cpuPanel: {
     clock_speed: 'Clock Speed',
     cores: 'Cores',
-    load: 'Load'
+    load: 'Load',
+    core_n: 'Core {n}'
   },
   diskPanel: {
     title: 'Disk',
@@ -162,7 +163,8 @@ export default {
     qualifier_window_log: '3 s avg',
     qualifier_slots_scope: '{active}/{total} slots busy',
     qualifier_all_slots: 'all slots',
-    sections: 'Sections'
+    sections: 'Sections',
+    mean: 'mean',
   },
   llamaProcess: {
     title: 'llama-server Process',
@@ -180,7 +182,10 @@ export default {
     not_found: 'llama-server process not found',
     not_found_alt: 'Process not found (may be running under another name)',
     peak: 'peak',
-    params_table: 'Params table ({{count}})'
+    params_table: 'Params table ({{count}})',
+    process_n: 'Process {n}',
+    tasks: 'Tasks',
+    params_table_count: 'Params table ({count})'
   },
   llamaState: {
     log_live: 'Log Live',
@@ -383,7 +388,8 @@ export default {
     no_data: 'No data',
     process: 'Process',
     top_cpu: 'Top CPU',
-    top_memory: 'Top Memory'
+    top_memory: 'Top Memory',
+    top_n: 'Top {n}'
   },
   themeSwitcher: {
     label: 'Theme'
@@ -477,6 +483,137 @@ export default {
     prompt: '$ ',
     title: 'Terminal',
     connected: 'Connected',
-    disconnected: 'Disconnected'
+    disconnected: 'Disconnected',
+    logs: 'logs'
+  },
+  ui: {
+    retry: 'Retry',
+    loading: 'Loading…',
+    close: 'Close',
+    dismiss: 'Dismiss',
+    simplified: 'Simplified',
+    simplifiedOn: 'Simplified mode',
+    simplifiedOff: 'Standard mode',
+    enable: 'Enable',
+    disabled: 'Disabled',
+    unavailable: 'Unavailable',
+    back_portal: 'Back to portal',
+    config_title: 'Connect a host',
+    config_help: 'Add your hosts to config/hosts.yaml and restart the panel.',
+    config_cta: 'How to configure',
+    example_cmd: 'cp config/hosts.example.yaml config/hosts.yaml',
+    error_title: 'Something went wrong',
+    error_desc: 'This section failed to render. The rest of the dashboard is still available.',
+    loading_panel: 'Loading dashboard…',
+    close_config: 'Close configuration help'
+  },
+  fps: {
+    suggest: 'Low frame rate detected ({fps} FPS). Enable simplified mode?',
+    enable: 'Enable simplified mode'
+  },
+  freshness: {
+    live: 'Live',
+    polling: 'Polling',
+    polling_interval: 'Polling · {interval}',
+    stale: 'Stale',
+    updated_ago: 'updated {age}s ago',
+    never: 'no data yet'
+  },
+  status: {
+    online: 'Online',
+    offline: 'Offline',
+    warning: 'Warning',
+    unknown: 'Unknown'
+  },
+  source: {
+    ssh: 'SSH',
+    http: 'HTTP',
+    both: 'SSH + HTTP',
+    degraded: 'degraded',
+    live: 'live',
+    polling: 'polling · {interval}',
+    stale: 'stale',
+    label: 'Data source'
+  },
+  density: {
+    expand: 'Expand card',
+    collapse: 'Collapse card',
+    compact: 'Compact',
+    expanded: 'Expanded'
+  },
+  langSwitcher: {
+    label: 'Language',
+    choose: 'Choose language',
+    menu: 'Open language menu'
+  },
+  themeMenu: {
+    menu: 'Open theme menu'
+  },
+  lifecycle: {
+    status_new: 'New',
+    status_acknowledged: 'Acknowledged',
+    status_resolved: 'Resolved',
+    acknowledge: 'Acknowledge',
+    acknowledged: 'Acknowledged',
+    start: 'Start',
+    duration_label: 'Duration'
+  },
+  boundary: {
+    title: 'Something went wrong',
+    desc: 'This section failed to render. The rest of the dashboard is still available.',
+    retry: 'Retry'
+  },
+  detailStates: {
+    loading: 'Loading host data…',
+    unknown_host: 'Host not found',
+    error: 'Failed to load host data',
+    retry: 'Retry',
+    back: 'Back to portal'
+  },
+  charts: {
+    window: 'window {window}',
+    summary: '{title}: latest {latest}, average {avg}, minimum {min}, maximum {max}, trend {trend}',
+    trend_up: 'rising',
+    trend_down: 'falling',
+    trend_flat: 'flat',
+    no_data: 'No data',
+    recent_values: 'Recent values',
+    time: 'Time',
+    value: 'Value',
+    series_gen: 'Generation speed',
+    series_prompt: 'Prefill speed',
+    series_ctx: 'Context usage',
+    series_mtp: 'MTP acceptance',
+    series_gpu_util: 'GPU utilization',
+    series_gpu_mem: 'GPU memory',
+    series_gpu_temp: 'GPU temperature',
+    series_gpu_power: 'GPU power',
+    series_cpu: 'CPU',
+    series_mem_used: 'Memory used',
+    series_mem_cache: 'Buff/Cache',
+    series_net_rx: 'Downlink',
+    series_net_tx: 'Uplink',
+    load_1m: '1m',
+    load_5m: '5m',
+    load_15m: '15m',
+    gpu_n: 'GPU{n}',
+    spark_summary: '{title} over the last 60 seconds: latest {latest}, average {avg}, minimum {min}, maximum {max}, trend {trend}',
+    gauge_summary: '{title}: current {value}{unit}'
+  },
+  slotA11y: {
+    prompt_tokens: 'Prompt tokens',
+    slot: 'Slot {n}',
+    composition_label: 'Context composition for slot {n}: {summary}',
+    histogram_label: 'Draft acceptance by position for slot {n}: {summary}',
+    position_value: 'position {position}: {value}%'
+  },
+  units: {
+    tokens: 'tokens',
+    tok_s: 'tok/s',
+    t_s: 't/s',
+    percent: '{value}%',
+    load: 'load',
+    s: 's',
+    ms: 'ms'
   }
 }

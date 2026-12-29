@@ -13,12 +13,15 @@
         <span class="k">{{ t('brandBar.online') }}</span><span class="v mono lv-green">{{ onlineCount }}</span>
       </span>
       <span v-if="totalSpeed > 0" class="stat">
-        <span class="k">{{ t('brandBar.speed') }}</span><span class="v mono lv-cyan">{{ totalSpeed.toFixed(1) }}</span><span class="unit">t/s</span>
+        <span class="k">{{ t('brandBar.speed') }}</span><span class="v mono lv-cyan">{{ speedText }}</span><span class="unit">{{ t('units.t_s') }}</span>
       </span>
       <span v-if="showPrefill" class="stat">
-        <span class="k">{{ t('brandBar.prefill') }}</span><span class="v mono lv-amber">{{ totalPrefill.toFixed(1) }}</span><span class="unit">t/s</span>
+        <span class="k">{{ t('brandBar.prefill') }}</span><span class="v mono lv-amber">{{ prefillText }}</span><span class="unit">{{ t('units.t_s') }}</span>
       </span>
-      <span class="conn" :class="connected ? 'ok' : 'bad'">{{ connected ? t('brandBar.ws_realtime') : t('brandBar.polling') }}</span>
+      <span class="freshness-wrap">
+        <span class="conn" :class="'fresh-' + freshnessState" :data-freshness="freshnessState">{{ freshnessText }}</span>
+        <span class="freshness-age mono" :data-freshness-age="ageSec === null ? '' : ageSec">{{ ageText }}</span>
+      </span>
       <LanguageSwitcher />
       <ThemeSwitcher />
       <span class="clock-sep"></span>
@@ -28,21 +31,27 @@
 </template>
 
 <script setup>
-import { computed, watch, ref } from 'vue'
+import { computed, watch, ref, onMounted, onBeforeUnmount } from 'vue'
 import LiveClock from './LiveClock.vue'
 import LanguageSwitcher from './LanguageSwitcher.vue'
 import ThemeSwitcher from './ThemeSwitcher.vue'
 import { totalSpeed as globalSpeed } from '../speed'
 import { t } from '../i18n'
+import { formatNumber } from '../format'
 
 const props = defineProps({
   hosts: { type: Array, default: () => [] },
-  connected: { type: Boolean, default: false }
+  connected: { type: Boolean, default: false },
+  transport: { type: String, default: 'ws' },
+  pollIntervalMs: { type: Number, default: 0 },
+  lastUpdated: { type: Number, default: null },
+  stale: { type: Boolean, default: false }
 })
 
 const hostsTotal = computed(() => props.hosts.length)
 const onlineCount = computed(() => props.hosts.filter((h) => h.online).length)
 const totalSpeed = computed(() => props.hosts.reduce((s, h) => s + (h.gen_speed_tps || 0), 0))
+const speedText = computed(() => formatNumber(totalSpeed.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 }))
 
 // --- Prefill last-non-zero hold ---
 const prefillMap = ref(new Map())
@@ -72,6 +81,42 @@ const totalPrefill = computed(() => {
   return sum
 })
 const showPrefill = computed(() => prefillMap.value.size > 0 && totalPrefill.value > 0)
+const prefillText = computed(() => formatNumber(totalPrefill.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 }))
+
+// --- Freshness ---
+const nowTick = ref(Date.now())
+let tickTimer = null
+onMounted(() => {
+  tickTimer = setInterval(() => { nowTick.value = Date.now() }, 1000)
+})
+onBeforeUnmount(() => {
+  if (tickTimer) clearInterval(tickTimer)
+})
+
+const freshnessState = computed(() => {
+  if (props.stale) return 'stale'
+  if (props.connected && props.transport === 'ws') return 'live'
+  return 'polling'
+})
+const intervalText = computed(() => {
+  const ms = props.pollIntervalMs || 0
+  if (!ms) return '—'
+  return ms >= 1000 ? `${Math.round(ms / 1000)}s` : `${ms}ms`
+})
+const freshnessText = computed(() => {
+  if (freshnessState.value === 'live') return t('freshness.live')
+  if (freshnessState.value === 'stale') return t('freshness.stale')
+  if (props.pollIntervalMs > 0) return t('freshness.polling_interval', { interval: intervalText.value })
+  return t('freshness.polling')
+})
+const ageSec = computed(() => {
+  if (!props.lastUpdated) return null
+  return Math.max(0, Math.floor((nowTick.value - props.lastUpdated) / 1000))
+})
+const ageText = computed(() => {
+  if (ageSec.value === null) return t('freshness.never')
+  return t('freshness.updated_ago', { age: ageSec.value })
+})
 
 // 门户级聚合速度同步到全局：浏览器标签页标题（App.vue）与
 // Terminal 窗口标题栏（TerminalFrame.vue）据此展示，任意视图均可见
@@ -80,36 +125,39 @@ watch(totalSpeed, (v) => { globalSpeed.value = v }, { immediate: true })
 
 <style scoped>
 .brandbar {
-  height: 56px;
+  min-height: 56px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 24px;
-  border-bottom: 1px solid rgba(0, 229, 255, 0.12);
-  background: rgba(10, 14, 23, 0.6);
-  backdrop-filter: blur(12px);
+  gap: 8px;
+  padding: 4px 24px;
+  border-bottom: 1px solid var(--header-border);
+  background: var(--header-bg);
+  backdrop-filter: blur(var(--blur, 12px));
   position: sticky;
   top: var(--chrome-top, 0px);
   z-index: 20;
 }
-.brand { display: flex; align-items: baseline; gap: 10px; }
+.brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .logo {
   color: var(--cyan);
   font-size: 20px;
-  text-shadow: 0 0 12px rgba(0, 229, 255, 0.8);
+  text-shadow: 0 0 12px var(--accent-border);
   align-self: center;
+  flex: none;
 }
 .name {
   font-size: 18px;
   font-weight: 700;
   letter-spacing: 1px;
-  background: linear-gradient(90deg, #00e5ff, #00ff9d);
+  background: linear-gradient(90deg, var(--cyan), var(--green));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  white-space: nowrap;
 }
-.sub { color: var(--text-faint); font-size: 11px; }
-.stats { display: flex; align-items: center; gap: 6px; }
+.sub { color: var(--text-faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stats { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .stat {
   display: inline-flex;
   align-items: baseline;
@@ -117,7 +165,7 @@ watch(totalSpeed, (v) => { globalSpeed.value = v }, { immediate: true })
   padding: 3px 9px;
   border: 1px solid var(--card-border);
   border-radius: 6px;
-  background: rgba(16, 24, 40, 0.55);
+  background: var(--surface-raised);
   white-space: nowrap;
 }
 .stat .k { font-size: 10px; color: var(--text-dim); font-weight: 500; }
@@ -126,8 +174,26 @@ watch(totalSpeed, (v) => { globalSpeed.value = v }, { immediate: true })
 .lv-green { color: var(--green) !important; }
 .lv-cyan { color: var(--cyan) !important; }
 .lv-amber { color: var(--amber) !important; }
-.conn { padding: 2px 8px; border-radius: 10px; font-size: 11px; }
-.conn.ok { color: var(--green); border: 1px solid rgba(0, 255, 157, 0.35); }
-.conn.bad { color: var(--amber); border: 1px solid rgba(255, 197, 61, 0.35); }
-.clock-sep { width: 1px; height: 16px; background: rgba(143, 163, 200, 0.25); }
+.freshness-wrap { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.conn { padding: 2px 8px; border-radius: 10px; font-size: 11px; border: 1px solid transparent; white-space: nowrap; }
+.conn.fresh-live { color: var(--green); border-color: var(--badge-ok-border); background: var(--badge-ok-bg); }
+.conn.fresh-polling { color: var(--amber); border-color: var(--badge-warn-border); background: var(--badge-warn-bg); }
+.conn.fresh-stale { color: var(--text-dim); border-color: var(--badge-dim-border); background: var(--badge-dim-bg); }
+.freshness-age { font-size: 10px; color: var(--text-faint); white-space: nowrap; }
+.clock-sep { width: 1px; height: 16px; background: var(--border-subtle); }
+@media (max-width: 900px) {
+  .sub { display: none; }
+}
+@media (max-width: 768px) {
+  .brandbar { flex-wrap: wrap; padding: 6px 10px; row-gap: 4px; }
+  .brand { flex: none; }
+  .name { font-size: 15px; }
+  .stats { flex: 1 1 100%; justify-content: flex-start; gap: 4px; }
+  .stat { padding: 2px 6px; }
+  .freshness-age { display: none; }
+  .clock-sep { display: none; }
+}
+@media (max-width: 420px) {
+  .stat .k { display: none; }
+}
 </style>

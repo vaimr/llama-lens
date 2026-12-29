@@ -13,8 +13,23 @@ services:
       - "8000:8000"
     environment:
       - PORT=8000
+    # Container runs as non-root uid/gid 10001 (see Dockerfile USER).
+    # Bind-mounted config/.env are read-only and must be read by uid 10001
+    # (e.g. mode 0644). Logs/data use named volumes owned by 10001 so the
+    # non-root process can write without host-directory chown.
     volumes:
       - ./config/hosts.yaml:/app/config/hosts.yaml:ro
       - ./.env:/app/.env:ro
-      - ./logs:/app/logs
+      - llamalens-logs:/app/logs
+      - llamalens-data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:%s/api/health' % os.environ.get('PORT','8000'), timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
     restart: unless-stopped
+
+volumes:
+  llamalens-logs:
+  llamalens-data:

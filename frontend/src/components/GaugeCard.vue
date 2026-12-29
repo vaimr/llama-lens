@@ -5,14 +5,23 @@
       <span v-if="sub" class="gcard-sub mono">{{ sub }}</span>
     </div>
     <div class="gcard-body">
-      <div ref="el" class="gcard-chart"></div>
+      <div class="gcard-plot" role="img" :aria-label="gaugeAria">
+        <div ref="el" class="gcard-chart" aria-hidden="true"></div>
+      </div>
       <div class="gcard-center">
         <span class="mono val" :class="levelClass" :style="zoneColors ? { color: color } : null">{{ text }}</span>
         <span v-if="unit" class="unit">{{ unit }}</span>
       </div>
     </div>
-    <svg v-if="sparkD" class="gcard-spark" :viewBox="`0 0 ${sparkW} ${sparkH}`" preserveAspectRatio="none">
-      <path :d="sparkD" fill="none" :stroke="sparkColor" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+    <svg
+      v-if="sparkD"
+      class="gcard-spark"
+      :viewBox="`0 0 ${sparkW} ${sparkH}`"
+      preserveAspectRatio="none"
+      role="img"
+      :aria-label="sparkAria"
+    >
+      <path :d="sparkD" fill="none" :stroke="sparkColor" stroke-width="1.2" vector-effect="non-scaling-stroke" aria-hidden="true" />
     </svg>
     <div v-if="footText" class="gcard-foot mono">{{ footText }}</div>
   </div>
@@ -20,9 +29,11 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { gaugeOption, initChart } from '../theme/echarts-dark'
+import { gaugeOption, gaugeDataValue, initChart } from '../theme/echarts-dark'
 import { chartTheme, themeState } from '../theme'
 import { sparkPath, useCountUp } from '../utils'
+import { sparkSummary } from '../chartSummary'
+import { formatNumber } from '../format'
 import { t } from '../i18n'
 
 const props = defineProps({
@@ -41,6 +52,7 @@ const props = defineProps({
 const el = ref(null)
 let chart = null
 let ro = null
+let lastSig = null
 
 const color = computed(() => {
   const t = chartTheme()
@@ -81,25 +93,66 @@ const statsText = computed(() => {
 })
 const footText = computed(() => props.foot || statsText.value)
 
-function render() {
+// --- Incremental updates (design D10) ---------------------------------------
+// Structural signature: theme version, resolved gauge color and the zone
+// bands. Value-only changes with an unchanged signature go through a
+// data-only lazyUpdate setOption; anything structural rebuilds the option.
+function structureSignature() {
+  const zones = props.zones || chartTheme().gaugeZones
+  return `${themeState.version}|${color.value}|${JSON.stringify(zones)}`
+}
+
+function fullRender() {
   if (!chart) return
   chart.setOption(gaugeOption(props.value, color.value, props.zones))
+  lastSig = structureSignature()
+}
+
+function onStateChange() {
+  if (!chart) return
+  const sig = structureSignature()
+  if (sig === lastSig) {
+    chart.setOption(
+      { series: [{ data: [{ value: gaugeDataValue(props.value) }] }] },
+      { lazyUpdate: true }
+    )
+  } else {
+    fullRender()
+  }
 }
 
 onMounted(async () => {
   await nextTick()
   chart = initChart(el.value)
-  render()
+  fullRender()
   ro = new ResizeObserver(() => chart && chart.resize())
   ro.observe(el.value)
 })
 
-watch(() => [props.value, props.level], render)
-watch(() => themeState.version, render)
+watch(() => [props.value, props.level, props.zones, props.zoneColors], onStateChange)
+watch(() => themeState.version, fullRender)
 
 onBeforeUnmount(() => {
   if (ro) ro.disconnect()
   if (chart) { chart.dispose(); chart = null }
+})
+
+// --- Accessible summary (design D6) -----------------------------------------
+const gaugeAria = computed(() => {
+  const v = props.value
+  const txt = v === null || v === undefined
+    ? '—'
+    : formatNumber(v, { minimumFractionDigits: props.digits, maximumFractionDigits: props.digits })
+  return t('charts.gauge_summary', { title: props.title, value: txt, unit: props.unit || '' })
+})
+
+const sparkAria = computed(() => {
+  const pts = props.spark || []
+  if (!pts.length) return ''
+  return sparkSummary(
+    { ts: pts.map((p) => p[0]), values: pts.map((p) => p[1]) },
+    { title: props.title, unit: props.unit, decimals: props.digits }
+  )
 })
 </script>
 
@@ -130,6 +183,7 @@ onBeforeUnmount(() => {
   opacity: 0.88;
 }
 .gcard-body { position: relative; height: clamp(132px, 11vw, 164px); }
+.gcard-plot { width: 100%; height: 100%; }
 .gcard-chart { width: 100%; height: 100%; }
 .gcard-center {
   position: absolute;

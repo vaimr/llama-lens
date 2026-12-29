@@ -18,6 +18,7 @@ type World struct {
 	llama LlamaAPI
 	host  HostMetrics
 	logst LogState
+	thr   ThresholdConfig // 告警阈值配置（面板可刷新；默认内置阈值）
 
 	events *EventDetector
 	diff   *DiffEngine
@@ -37,8 +38,16 @@ func NewWorld(c *cfg.Config, events *EventDetector, diff *DiffEngine, ringL, rin
 		diff:     diff,
 		ringL:    ringL,
 		ringH:    ringH,
+		thr:      DefaultThresholdConfig(),
 		fileSize: make(map[string]float64),
 	}
+}
+
+// SetThresholds 由面板阈值刷新器调用（线程安全；传 nil 字段等价于内置默认）。
+func (w *World) SetThresholds(thr ThresholdConfig) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.thr = thr
 }
 
 // SetLlama 由 llama 采集器调用。
@@ -128,7 +137,7 @@ func (w *World) Tick() {
 	}
 
 	snap := w.buildSnapshot(float64(now), gen, prompt, source)
-	snap.Alerts = EvaluateAlerts(snap.Llama, snap.Host, snap.Log)
+	snap.Alerts = EvaluateAlertsWith(w.thr, snap.Llama, snap.Host, snap.Log)
 	w.events.CheckAlerts(snap.Alerts)
 	w.snap = &snap
 }

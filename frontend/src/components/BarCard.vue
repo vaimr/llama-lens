@@ -24,10 +24,12 @@
       class="barcard-spark"
       :viewBox="`0 0 ${sparkW} ${sparkH}`"
       preserveAspectRatio="none"
+      role="img"
+      :aria-label="sparkAria"
       @pointermove="onSparkMove"
       @pointerleave="onSparkLeave"
     >
-      <path :d="sparkD" fill="none" :stroke="sparkColor" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+      <path :d="sparkD" fill="none" :stroke="sparkColor" stroke-width="1.2" vector-effect="non-scaling-stroke" aria-hidden="true" />
     </svg>
     <div v-if="sparkD || footText" class="barcard-readout mono" :class="{ hover: !!hoverReadout }">
       {{ hoverReadout || footText }}
@@ -39,7 +41,8 @@
 import { computed, ref } from 'vue'
 import { sparkPath, useCountUp, fmtNum, niceMax } from '../utils'
 import { chartTheme } from '../theme'
-import { nearestPointIndex } from '../microchart'
+import { nearestPointIndex, createSparkMemo } from '../microchart'
+import { sparkSummary } from '../chartSummary'
 import { formatAge } from '../presentation'
 import { t } from '../i18n'
 
@@ -107,7 +110,26 @@ const sparkW = 150
 const sparkH = 20
 const sparkEl = ref(null)
 const hoverIndex = ref(null)
-const sparkD = computed(() => sparkPath(props.spark || [], sparkW, sparkH))
+// Tail-only memo (design D10/D-3): the spark path is only recomputed when the
+// newest sample timestamp changes; repeated pushes without a new sample reuse
+// the cached array identity, so the computed path stays stable.
+const sparkMemo = createSparkMemo(60)
+const sparkPoints = computed(() => {
+  const pts = props.spark
+  if (!Array.isArray(pts) || !pts.length) return []
+  const ts = pts.map((p) => p[0])
+  const values = pts.map((p) => p[1])
+  return sparkMemo({ ts, values })
+})
+const sparkD = computed(() => sparkPath(sparkPoints.value, sparkW, sparkH))
+const sparkAria = computed(() => {
+  const pts = props.spark
+  if (!Array.isArray(pts) || !pts.length) return ''
+  return sparkSummary(
+    { ts: pts.map((p) => p[0]), values: pts.map((p) => p[1]) },
+    { title: props.title, unit: props.unit, decimals: props.digits }
+  )
+})
 function onSparkMove(evt) {
   const pts = props.spark || []
   if (!pts.length) return

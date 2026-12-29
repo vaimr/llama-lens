@@ -15,11 +15,17 @@ FROM python:3.11-slim
 ENV PYTHONUNBUFFERED=1 \
     PORT=8000
 WORKDIR /app
+ARG APP_UID=10001
+ARG APP_GID=10001
 COPY backend/requirements.txt ./backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY backend/ ./backend/
 COPY --from=frontend /build/dist ./frontend/dist
-RUN mkdir -p config logs
+RUN groupadd --system --gid ${APP_GID} llamalens \
+    && useradd --system --uid ${APP_UID} --gid ${APP_GID} --home-dir /app --shell /usr/sbin/nologin llamalens \
+    && mkdir -p /app/config /app/logs /app/data \
+    && chown -R ${APP_UID}:${APP_GID} /app
+USER ${APP_UID}:${APP_GID}
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD python -c "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:%s/api/health' % os.environ.get('PORT','8000'), timeout=4)" || exit 1

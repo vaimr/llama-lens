@@ -25,9 +25,9 @@
       <div class="kv">
         <span class="k">{{ t('modelInfo.modalities') }}</span>
         <span class="v">
-          <span class="tag" :class="{ on: modalities.vision }">vision</span>
-          <span class="tag" :class="{ on: modalities.video }">video</span>
-          <span class="tag" :class="{ on: modalities.audio }">audio</span>
+          <span class="tag" :class="{ on: modalities.vision }">{{ t('modelInfo.capabilities_vision') }}</span>
+          <span class="tag" :class="{ on: modalities.video }">{{ t('modelInfo.capabilities_video') }}</span>
+          <span class="tag" :class="{ on: modalities.audio }">{{ t('modelInfo.capabilities_audio') }}</span>
         </span>
       </div>
       <div v-if="capabilities.length" class="kv">
@@ -124,15 +124,15 @@ const slotsText = computed(() => {
 .panel-title { font-size: 11px; color: var(--text-dim); letter-spacing: 1px; }
 .model-name-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .mname { font-size: 14px; font-weight: 600; color: var(--cyan); }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
 .tag {
   display: inline-block;
   padding: 1px 8px;
   border-radius: 8px;
   font-size: 10px;
   margin-right: 6px;
-  border: 1px solid rgba(143, 163, 200, 0.25);
+  border: 1px solid var(--border-subtle);
   color: var(--text-faint);
 }
-.tag.on { color: var(--green); border-color: rgba(0, 255, 157, 0.4); background: rgba(0, 255, 157, 0.07); }
+.tag.on { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, transparent); background: color-mix(in srgb, var(--green) 7%, transparent); }
 </style>

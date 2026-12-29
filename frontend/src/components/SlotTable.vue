@@ -2,7 +2,7 @@
   <div class="slots">
     <div v-for="slot in slots" :key="slot.id" class="slot glass">
       <div class="panel-head">
-        <span class="panel-title">Slot {{ slot.id + 1 }}</span>
+        <span class="panel-title">{{ t('slotA11y.slot', { n: slot.id + 1 }) }}</span>
         <span class="badge" :class="slot.is_processing ? 'ok' : 'dim'">
           {{ slot.is_processing ? t('slotTable.processing') : t('slotTable.idle') }}
         </span>
@@ -11,7 +11,7 @@
       <div class="grid2">
         <div class="kv"><span class="k">{{ t('slotTable.task_id') }}</span><span class="v mono">#{{ slot.id_task ?? '—' }}<CopyButton v-if="slot.id_task !== null && slot.id_task !== undefined && slot.id_task >= 0" :value="String(slot.id_task)" /></span></div>
         <div class="kv"><span class="k">n_ctx</span><span class="v mono">{{ fmtNum(slot.n_ctx) }}</span></div>
-        <div class="kv"><span class="k">Prompt tokens</span><span class="v mono">{{ fmtNum(slot.n_prompt_tokens) }}</span></div>
+        <div class="kv"><span class="k">{{ t('slotA11y.prompt_tokens') }}</span><span class="v mono">{{ fmtNum(slot.n_prompt_tokens) }}</span></div>
         <div class="kv"><span class="k">{{ t('slotTable.processed_cached') }}</span><span class="v mono">{{ fmtNum(slot.n_prompt_tokens_processed) }} / {{ fmtNum(slot.n_prompt_tokens_cache) }}</span></div>
         <div class="kv"><span class="k">{{ t('slotTable.decoded') }}</span><span class="v mono">{{ fmtNum(slot.n_decoded) }}</span></div>
         <div class="kv"><span class="k">{{ t('slotTable.remaining') }}</span><span class="v mono">{{ fmtNum(slot.n_remain) }}</span></div>
@@ -25,7 +25,7 @@
       </div>
 
       <div v-if="contextSegments(slot).length" class="ctx-composition">
-        <div class="ctx-bar" :aria-label="t('slotTable.context_composition')">
+        <div class="ctx-bar" role="img" :aria-label="compositionLabel(slot)">
           <i
             v-for="seg in contextSegments(slot)"
             :key="seg.key"
@@ -33,6 +33,7 @@
             :class="'seg-' + seg.key"
             :style="{ width: seg.pct + '%' }"
             :title="`${t('slotTable.seg_' + seg.key)}: ${fmtNum(seg.value)}`"
+            aria-hidden="true"
           ></i>
         </div>
         <div class="ctx-legend mono">
@@ -45,24 +46,26 @@
       <div v-if="hasDraftDetail(slot)" class="draft-detail">
         <div v-if="acceptPositions(slot).length" class="draft-block">
           <span class="k">{{ t('slotTable.accept_positions') }}</span>
-          <div class="pos-hist">
+          <div class="pos-hist" role="img" :aria-label="positionsLabel(slot)">
             <i
               v-for="(p, i) in acceptPositions(slot)"
               :key="i"
               class="pos-bar"
               :style="{ height: Math.max(2, Math.min(100, p * 100)) + '%' }"
               :title="`${t('slotTable.position_n', { n: i + 1 })} · ${(p * 100).toFixed(1)}%`"
+              aria-hidden="true"
             ></i>
           </div>
         </div>
         <div v-if="acceptHistory(slot).length" class="draft-block">
           <span class="k">{{ t('slotTable.accept_history') }}</span>
-          <div class="hist-strip" :aria-label="t('slotTable.accept_history')">
+          <div class="hist-strip" role="img" :aria-label="t('slotTable.accept_history')">
             <i
               v-for="(h, i) in acceptHistory(slot)"
               :key="i"
               class="hist-tick"
               :style="{ height: histHeight(slot, h) + '%' }"
+              aria-hidden="true"
             ></i>
           </div>
         </div>
@@ -183,6 +186,24 @@ function contextSegments(slot) {
   return segs.map((s) => ({ ...s, pct: (s.value / total) * 100 }))
 }
 
+// Localized textual alternative for the composition strip (design D6):
+// "Context composition for slot N: Cached 400 · Prompt read 600 · …".
+function compositionLabel(slot) {
+  const segs = contextSegments(slot)
+  if (!segs.length) return t('slotTable.context_composition')
+  const summary = segs.map((s) => `${t('slotTable.seg_' + s.key)} ${fmtNum(s.value)}`).join(' · ')
+  return t('slotA11y.composition_label', { n: slot.id + 1, summary })
+}
+// Localized textual alternative for the acceptance-by-position histogram.
+function positionsLabel(slot) {
+  const pos = acceptPositions(slot)
+  if (!pos.length) return t('slotTable.accept_positions')
+  const summary = pos
+    .map((p, i) => t('slotA11y.position_value', { position: i + 1, value: fmtNum(p * 100, 1) }))
+    .join(' · ')
+  return t('slotA11y.histogram_label', { n: slot.id + 1, summary })
+}
+
 // Speculative-decoding detail (design D-5): presence-gated; absent fields
 // render nothing, so a no-draft slot looks exactly as before.
 function acceptPositions(slot) {
@@ -251,7 +272,7 @@ function hitParts(slot) {
   height: 8px;
   border-radius: 4px;
   overflow: hidden;
-  background: rgba(143, 163, 200, 0.12);
+  background: color-mix(in srgb, var(--text-dim) 12%, transparent);
 }
 .ctx-seg { display: block; height: 100%; }
 .ctx-seg.seg-cached, .ctx-dot.seg-cached { background: var(--cyan); }

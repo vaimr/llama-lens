@@ -7,11 +7,11 @@
 
     <div class="stack-bar">
       <i class="used" :style="{ width: usedPct + '%' }" :title="`${t('memPanel.used')} ${fmtNum(usedMb, 0)} MB`"></i>
-      <i class="cache" :style="{ width: cachePct + '%' }" :title="`buff/cache ${fmtNum(cacheMb, 0)} MB`"></i>
+      <i class="cache" :style="{ width: cachePct + '%' }" :title="`${t('hostDetail.buff_cache')} ${fmtNum(cacheMb, 0)} MB`"></i>
     </div>
     <div class="legend small mono">
       <span><i class="sw used"></i>{{ t('memPanel.used') }} {{ fmtNum(usedMb, 0) }} MB</span>
-      <span><i class="sw cache"></i>buff/cache {{ fmtNum(cacheMb, 0) }} MB</span>
+      <span><i class="sw cache"></i>{{ t('hostDetail.buff_cache') }} {{ fmtNum(cacheMb, 0) }} MB</span>
       <span><i class="sw free"></i>{{ t('memPanel.available') }} {{ fmtNum(availMb, 0) }} MB</span>
     </div>
 
@@ -24,7 +24,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { fmtNum } from '../utils'
+import { fmtNum, fmtPct } from '../utils'
 import { t } from '../i18n'
 
 const props = defineProps({
@@ -39,7 +39,7 @@ const availMb = computed(() => props.mem.available_mb ?? 0)
 
 const usedPct = computed(() => (totalMb.value ? (usedMb.value / totalMb.value) * 100 : 0))
 const cachePct = computed(() => (totalMb.value ? (cacheMb.value / totalMb.value) * 100 : 0))
-const usedPctText = computed(() => (totalMb.value ? usedPct.value.toFixed(1) + '%' : '—'))
+const usedPctText = computed(() => (totalMb.value ? fmtPct(usedPct.value, 1) : '—'))
 const swapText = computed(() => {
   const st = props.mem.swap_total_mb || 0
   const su = props.mem.swap_used_mb ?? 0
@@ -62,16 +62,18 @@ const levelClass = computed(() => (level.value === 'danger' ? 'lv-danger' : leve
   height: 10px;
   border-radius: 5px;
   overflow: hidden;
-  background: rgba(143, 163, 200, 0.12);
+  background: var(--track-bg);
   margin-bottom: 6px;
 }
 .stack-bar i { display: block; height: 100%; transition: width 0.3s ease; }
-.stack-bar .used { background: var(--cyan); box-shadow: 0 0 6px rgba(0, 229, 255, 0.5); }
-.stack-bar .cache { background: rgba(0, 255, 157, 0.55); }
+.stack-bar .used { background: var(--cyan); box-shadow: 0 0 6px color-mix(in srgb, var(--cyan) 50%, transparent); }
+.stack-bar .cache { background: color-mix(in srgb, var(--green) 55%, transparent); }
 .legend { display: flex; gap: 14px; color: var(--text-dim); margin-bottom: 8px; }
 .legend .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
 .legend .sw.used { background: var(--cyan); }
-.legend .sw.cache { background: rgba(0, 255, 157, 0.55); }
-.legend .sw.free { background: rgba(143, 163, 200, 0.25); }
-.kv-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+.legend .sw.cache { background: color-mix(in srgb, var(--green) 55%, transparent); }
+.legend .sw.free { background: color-mix(in srgb, var(--text-dim) 25%, transparent); }
+.kv-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
+.kv { min-width: 0; }
+.kv .v { overflow-wrap: anywhere; }
 </style>

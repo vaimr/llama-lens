@@ -1,4 +1,6 @@
 import { ref, watch, onScopeDispose, isRef } from 'vue'
+import { formatNumber, formatPercent, formatTime } from './format'
+import { prefersReducedMotion } from './motion'
 
 // ---------------- 格式化 ----------------
 // Defensive numeric coercion for poller fields: unwrap {"value":…,"unit":…}
@@ -17,10 +19,7 @@ export function asNum(v) {
 
 export function fmtNum(v, digits = 0) {
   if (v === null || v === undefined || Number.isNaN(v)) return '—'
-  return Number(v).toLocaleString('en-US', {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits
-  })
+  return formatNumber(v, { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
 
 export function fmtBytes(v) {
@@ -29,32 +28,38 @@ export function fmtBytes(v) {
   let i = 0
   let n = Number(v)
   while (n >= 1024 && i < units.length - 1) { n /= 1024; i++ }
-  return `${n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)} ${units[i]}`
+  const text = n >= 100 || i === 0
+    ? formatNumber(n, { maximumFractionDigits: 0 })
+    : formatNumber(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  return `${text} ${units[i]}`
 }
 
 export function fmtPct(v, digits = 1) {
   if (v === null || v === undefined || Number.isNaN(v)) return '—'
-  return `${Number(v).toFixed(digits)}%`
+  return formatPercent(v, digits)
 }
 
 export function fmtParams(n) {
   if (!n) return '—'
-  if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`
+  if (n >= 1e9) return `${formatNumber(n / 1e9, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}B`
+  if (n >= 1e6) return `${formatNumber(n / 1e6, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}M`
   return String(n)
 }
 
 export function fmtTokens(n) {
   if (n === null || n === undefined || Number.isNaN(n)) return '—'
   n = Number(n)
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`
-  if (n >= 1e3) return `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}k`
-  return String(Math.round(n))
+  if (n >= 1e6) return `${formatNumber(n / 1e6, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}M`
+  if (n >= 1e3) {
+    const digits = n >= 1e4 ? 0 : 1
+    return `${formatNumber(n / 1e3, { minimumFractionDigits: digits, maximumFractionDigits: digits })}k`
+  }
+  return formatNumber(Math.round(n), { maximumFractionDigits: 0 })
 }
 
 export function fmtGB(mb) {
   if (mb === null || mb === undefined || Number.isNaN(mb)) return '—'
-  return `${(mb / 1024).toFixed(1)}G`
+  return `${formatNumber(mb / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}G`
 }
 
 export function fmtDuration(s) {
@@ -70,14 +75,12 @@ export function fmtDuration(s) {
 
 export function fmtClock(ts) {
   if (!ts) return '—'
-  const d = new Date(ts * 1000)
-  return d.toTimeString().slice(0, 8)
+  return formatTime(ts)
 }
 
 export function fmtTimeShort(ts) {
   if (!ts) return '—'
-  const d = new Date(ts * 1000)
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
+  return formatTime(ts)
 }
 
 // ---------------- 阈值级别 ----------------
@@ -96,6 +99,56 @@ export function alertLevel(alerts, metricPrefix) {
 export function alertOf(alerts, metric) {
   if (!alerts) return null
   return alerts.find((a) => a.metric === metric) || null
+}
+
+// Threshold classification mirroring backend alerts.evaluate_alerts.
+// thresholds: { metric: { warn, danger } }, invertedMetrics: iterable of keys
+// where values below threshold trigger alerts (mtp).
+export function metricLevel(value, key, thresholds, invertedMetrics = [], fallbackKey = null) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return 'normal'
+  const v = Number(value)
+  const map = thresholds || {}
+  const entry = map[key] || (fallbackKey ? map[fallbackKey] : null)
+  if (!entry) return 'normal'
+  const warn = entry.warn
+  const danger = entry.danger
+  const inverted = Array.isArray(invertedMetrics)
+    ? invertedMetrics.includes(key) || (fallbackKey && invertedMetrics.includes(fallbackKey))
+    : !!(invertedMetrics && (invertedMetrics.has ? (invertedMetrics.has(key) || (fallbackKey && invertedMetrics.has(fallbackKey))) : (invertedMetrics[key] || (fallbackKey && invertedMetrics[fallbackKey]))))
+  if (inverted) {
+    if (danger !== undefined && danger !== null && v < danger) return 'danger'
+    if (warn !== undefined && warn !== null && v < warn) return 'warn'
+  } else {
+    if (danger !== undefined && danger !== null && v >= danger) return 'danger'
+    if (warn !== undefined && warn !== null && v >= warn) return 'warn'
+  }
+  return 'normal'
+}
+
+export const FALLBACK_THRESHOLDS = {
+  gpu_util: { warn: 80, danger: 90 },
+  gpu_mem: { warn: 85, danger: 95 },
+  gpu_temp: { warn: 75, danger: 85 },
+  gpu_power: { warn: 85, danger: 95 },
+  cpu: { warn: 80, danger: 90 },
+  mem: { warn: 85, danger: 95 },
+  disk: { warn: 80, danger: 90 },
+  ctx: { warn: 80, danger: 90 },
+  mtp: { warn: 80, danger: 65 }
+}
+
+export const FALLBACK_INVERTED = ['mtp']
+
+export function levelClassFor(level) {
+  if (level === 'danger') return 'danger'
+  if (level === 'warn') return 'warn'
+  return ''
+}
+
+export function textClassFor(level) {
+  if (level === 'danger') return 'lv-danger'
+  if (level === 'warn') return 'lv-warn'
+  return ''
 }
 
 // ---------------- 条形图动态量程（1/2/2.5/5 × 10^n 取整） ----------------
@@ -148,6 +201,12 @@ export function useCountUp(target, duration = 300) {
     getter,
     (to) => {
       if (typeof to !== 'number' || Number.isNaN(to)) {
+        value.value = to
+        return
+      }
+      if (prefersReducedMotion()) {
+        cancelAnimationFrame(raf)
+        raf = 0
         value.value = to
         return
       }

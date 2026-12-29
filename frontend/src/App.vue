@@ -1,12 +1,15 @@
 <template>
   <TerminalFrame>
-    <router-view />
+    <ErrorBoundary>
+      <router-view />
+    </ErrorBoundary>
   </TerminalFrame>
 </template>
 
 <script setup>
 import { watch } from 'vue'
 import TerminalFrame from './components/TerminalFrame.vue'
+import ErrorBoundary from './components/ErrorBoundary.vue'
 import { totalSpeed } from './speed'
 import { t } from './i18n'
 

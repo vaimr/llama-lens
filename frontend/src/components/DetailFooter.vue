@@ -5,7 +5,6 @@
         type="button"
         class="ticker"
         :class="tickerState"
-        :aria-label="t('footer.ticker_label')"
         @click="activateTicker"
       >
         <span v-if="tickerState === 'event'" class="ticker-line mono">
@@ -25,12 +24,12 @@
     </div>
 
     <div class="footer-keys" :aria-label="t('shortcuts.title')">
-      <button type="button" class="key-hint" :aria-label="t('shortcuts.move')" @click="$emit('show-help')">
+      <button type="button" class="key-hint" @click="$emit('show-help')">
         {{ t('footer.keys_nav') }}
       </button>
       <span v-if="tabCount > 0" class="key-hint mono">{{ t('footer.keys_sections', { n: tabCount }) }}</span>
       <span class="key-hint mono">{{ t('footer.keys_copy') }}</span>
-      <button type="button" class="key-hint" :aria-label="t('shortcuts.help')" @click="$emit('show-help')">
+      <button type="button" class="key-hint" @click="$emit('show-help')">
         {{ t('footer.keys_help') }}
       </button>
     </div>
@@ -67,6 +66,7 @@ function activateTicker() {
 
 <style scoped>
 .detail-footer {
+  max-width: calc(100% - 48px);
   position: sticky;
   bottom: 0;
   z-index: 5;
@@ -146,7 +146,7 @@ button.key-hint:hover {
   .totals { flex-wrap: wrap; gap: 4px 12px; }
 }
 @media (max-width: 640px) {
-  .detail-footer { margin: 0 12px 10px; padding: 5px 10px; }
+  .detail-footer { max-width: calc(100% - 24px); margin: 0 12px 10px; padding: 5px 10px; }
   .footer-keys { font-size: 9px; gap: 4px; }
 }
 </style>

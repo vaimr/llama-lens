@@ -41,8 +41,8 @@
           </span>
           <span class="re-row-meta mono">
             <span v-if="isNum(r.time)">{{ fmtTimeShort(r.time) }}</span>
-            <span v-if="isNum(r.duration_s)">{{ Number(r.duration_s).toFixed(1) }} s</span>
-            <span v-if="isNum(r.decode_tok_s)">{{ Number(r.decode_tok_s).toFixed(1) }} t/s</span>
+            <span v-if="isNum(r.duration_s)">{{ formatNumber(r.duration_s, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }} {{ t('units.s') }}</span>
+            <span v-if="isNum(r.decode_tok_s)">{{ formatNumber(r.decode_tok_s, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }} {{ t('units.t_s') }}</span>
           </span>
         </button>
       </div>
@@ -67,6 +67,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { fmtNum, fmtTimeShort, fmtDuration } from '../utils'
+import { formatNumber } from '../format'
 import { t } from '../i18n'
 import {
   requestCategory, requestKey, filterRequests, requestCounts
@@ -143,7 +144,7 @@ const statusClass = computed(() => {
 
 function msText(ms) {
   if (!isNum(ms)) return ''
-  return ms >= 1000 ? fmtDuration(ms / 1000) : `${Math.round(ms)} ms`
+  return ms >= 1000 ? fmtDuration(ms / 1000) : `${formatNumber(ms, { maximumFractionDigits: 0 })} ${t('units.ms')}`
 }
 
 const detailRows = computed(() => {
@@ -155,12 +156,12 @@ const detailRows = computed(() => {
   if (isNum(r.slot)) rows.push([t('requestExplorer.slot'), t('enginePanel.slot_n', { n: r.slot + 1 })])
   if (r.model) rows.push([t('requestExplorer.model'), String(r.model)])
   if (r.finish) rows.push([t('requestExplorer.finish'), finishText(r)])
-  if (isNum(r.duration_s)) rows.push([t('requestExplorer.duration'), `${Number(r.duration_s).toFixed(1)} s`])
-  if (isNum(r.ttft_s)) rows.push([t('requestExplorer.ttft'), `${Number(r.ttft_s).toFixed(2)} s`])
+  if (isNum(r.duration_s)) rows.push([t('requestExplorer.duration'), `${formatNumber(r.duration_s, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${t('units.s')}`])
+  if (isNum(r.ttft_s)) rows.push([t('requestExplorer.ttft'), `${formatNumber(r.ttft_s, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${t('units.s')}`])
   if (isNum(r.prompt_tokens)) rows.push([t('requestExplorer.prompt_tokens'), fmtNum(r.prompt_tokens)])
   if (isNum(r.reused) && isNum(r.prompt_tokens) && r.prompt_tokens > 0) {
     const pct = Math.max(0, Math.min(100, (r.reused / r.prompt_tokens) * 100))
-    rows.push([t('requestExplorer.cached_tokens'), `${fmtNum(r.reused)} (${pct.toFixed(0)}%)`])
+    rows.push([t('requestExplorer.cached_tokens'), `${fmtNum(r.reused)} (${formatNumber(pct, { maximumFractionDigits: 0 })}%)`])
   }
   if (isNum(r.prompt_tokens) && isNum(r.reused)) {
     rows.push([t('requestExplorer.read_tokens'), fmtNum(Math.max(0, r.prompt_tokens - r.reused))])
@@ -169,15 +170,15 @@ const detailRows = computed(() => {
   if (isNum(r.prompt_tokens) && isNum(r.reused) && isNum(r.prompt_ms) && r.prompt_ms > 0) {
     const read = Math.max(0, r.prompt_tokens - r.reused)
     if (read > 0) {
-      rows.push([t('requestExplorer.prefill_speed'), `${(read / (r.prompt_ms / 1000)).toFixed(0)} t/s`])
+      rows.push([t('requestExplorer.prefill_speed'), `${formatNumber(read / (r.prompt_ms / 1000), { maximumFractionDigits: 0 })} ${t('units.t_s')}`])
     }
   }
   if (isNum(r.output_tokens)) rows.push([t('requestExplorer.output_tokens'), fmtNum(r.output_tokens)])
-  if (isNum(r.decode_tok_s)) rows.push([t('requestExplorer.decode_speed'), `${Number(r.decode_tok_s).toFixed(1)} t/s`])
-  if (isNum(r.draft_len)) rows.push([t('requestExplorer.draft_len'), Number(r.draft_len).toFixed(2)])
+  if (isNum(r.decode_tok_s)) rows.push([t('requestExplorer.decode_speed'), `${formatNumber(r.decode_tok_s, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${t('units.t_s')}`])
+  if (isNum(r.draft_len)) rows.push([t('requestExplorer.draft_len'), formatNumber(r.draft_len, { minimumFractionDigits: 2, maximumFractionDigits: 2 })])
   if (isNum(r.drafts_offered) && r.drafts_offered > 0 && isNum(r.drafts_accepted)) {
     const pct = (r.drafts_accepted / r.drafts_offered) * 100
-    rows.push([t('requestExplorer.draft_acceptance'), `${r.drafts_accepted} / ${r.drafts_offered} (${Math.round(pct)}%)`])
+    rows.push([t('requestExplorer.draft_acceptance'), `${formatNumber(r.drafts_accepted)} / ${formatNumber(r.drafts_offered)} (${formatNumber(pct, { maximumFractionDigits: 0 })}%)`])
   }
   return rows
 })

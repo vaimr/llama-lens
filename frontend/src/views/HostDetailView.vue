@@ -12,10 +12,21 @@
       :mode="mode"
       :degraded="degraded"
       :connected="connected"
+      :transport="transport"
+      :poll-interval-ms="pollIntervalMs"
+      :last-updated="lastUpdated"
+      :stale="stale"
+      :status="status"
+      :error="error"
       @update:mode="setMode"
+      @retry="retry"
     />
 
     <div v-if="!llamaOnline && !sshOk" class="banner-danger">{{ t('hostDetail.unreachable') }}</div>
+    <div v-if="snap && error" class="banner-warn" role="status" data-error="detail">
+      <span class="banner-warn-text">{{ t('ui.error_title') }} · {{ error }}</span>
+      <button type="button" class="banner-retry" @click="retry">{{ t('ui.retry') }}</button>
+    </div>
 
     <DetailTabs
       v-if="snap"
@@ -26,12 +37,32 @@
       @select="selectTab"
     />
 
-    <main class="content">
-      <!-- 首次加载骨架 -->
+    <main class="content" :aria-busy="viewState === 'loading' ? 'true' : 'false'">
+      <!-- 首次加载 / 错误 / 未知主机 -->
       <template v-if="!snap">
-        <div class="skeleton" style="height: 120px; margin-bottom: 16px"></div>
-        <div class="skeleton" style="height: 200px; margin-bottom: 16px"></div>
-        <div class="skeleton" style="height: 300px"></div>
+        <div v-if="viewState === 'error'" class="state-panel glass detail-error" role="alert" data-state="error">
+          <span class="state-icon" aria-hidden="true">⚠</span>
+          <div class="state-title">{{ t('detailStates.error') }}</div>
+          <div class="state-desc">{{ error || t('ui.error_desc') }}</div>
+          <div class="state-actions">
+            <button type="button" class="state-btn retry-btn" @click="retry">{{ t('detailStates.retry') }}</button>
+            <router-link to="/" class="state-btn back-link">{{ t('detailStates.back') }}</router-link>
+          </div>
+        </div>
+        <div v-else-if="viewState === 'unknown'" class="state-panel glass detail-unknown" role="alert" data-state="unknown-host">
+          <span class="state-icon" aria-hidden="true">?</span>
+          <div class="state-title">{{ t('detailStates.unknown_host') }}</div>
+          <div class="state-desc mono">{{ props.id }}</div>
+          <div class="state-actions">
+            <router-link to="/" class="state-btn back-link">{{ t('detailStates.back') }}</router-link>
+          </div>
+        </div>
+        <template v-else>
+          <span class="sr-only">{{ t('detailStates.loading') }}</span>
+          <div class="skeleton skeleton-hero" aria-hidden="true"></div>
+          <div class="skeleton skeleton-panel" aria-hidden="true"></div>
+          <div class="skeleton skeleton-panel-lg" aria-hidden="true"></div>
+        </template>
       </template>
 
       <template v-else>
@@ -42,7 +73,7 @@
             <BarCard
               :title="t('hostDetail.gen_speed')"
               :value="llamaOnline ? snap.llama.gen_speed_tps : null"
-              unit="tok/s"
+              :unit="t('units.tok_s')"
               bar-tone="solid"
               :spark="sparkGen"
               :sub="speedSub"
@@ -54,7 +85,7 @@
             <BarCard
               :title="t('hostDetail.prompt_speed')"
               :value="promptVal"
-              unit="tok/s"
+              :unit="t('units.tok_s')"
               :progress="prefillProgress"
               :spark="sparkPrompt"
               :sub="promptSub"
@@ -112,8 +143,10 @@
               :now="snap.ts"
               :backend-type="backendType"
               :speed-source="llama.speed_source || ''"
+              :thresholds="thresholds"
+              :inverted-metrics="invertedMetrics"
             />
-            <EventFeed ref="eventFeedRef" :events="events" :enabled="!helpOpen" fill />
+            <EventFeed ref="eventFeedRef" :events="events" :enabled="!helpOpen" :host-id="props.id" :now="snap.ts" fill />
           </div>
         </section>
 
@@ -180,9 +213,9 @@
           </div>
           <div class="trend-grid">
             <div class="trend-group">{{ backendType === 'basalt' ? t('hostDetail.trend_basalt') : t('hostDetail.trend_llama') }}</div>
-            <TrendChart :title="t('hostDetail.gen_speed')" unit="tok/s" :series="chartGen" :height="170" />
-            <TrendChart :title="t('hostDetail.prompt_speed')" unit="tok/s" :series="chartPrompt" :height="170" />
-            <TrendChart :title="t('hostDetail.context_usage')" unit="tokens" :series="chartCtx" :height="170" />
+            <TrendChart :title="t('hostDetail.gen_speed')" :unit="t('units.tok_s')" :series="chartGen" :height="170" />
+            <TrendChart :title="t('hostDetail.prompt_speed')" :unit="t('units.tok_s')" :series="chartPrompt" :height="170" />
+            <TrendChart :title="t('hostDetail.context_usage')" :unit="t('units.tokens')" :series="chartCtx" :height="170" />
             <TrendChart :title="t('hostDetail.mtp_acceptance')" unit="%" :series="chartMtp" :height="170" :y-max="100" :y-min="0" />
             <div class="trend-group">GPU</div>
             <TrendChart :title="t('hostDetail.gpu_util')" unit="%" :series="chartGpuUtil" :height="170" :y-max="100" />
@@ -193,7 +226,7 @@
             <TrendChart :title="t('hostDetail.cpu')" unit="%" :series="chartCpu" :height="170" :y-max="100" />
             <TrendChart :title="t('hostDetail.memory')" unit="MB" :series="chartMem" :height="170" />
             <TrendChart :title="t('hostDetail.network')" unit="MB/s" :series="chartNet" :height="170" />
-            <TrendChart :title="t('hostDetail.load_avg')" unit="load" :series="chartLoad" :height="170" />
+            <TrendChart :title="t('hostDetail.load_avg')" :unit="t('units.load')" :series="chartLoad" :height="170" />
           </div>
         </section>
       </template>
@@ -223,7 +256,10 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { api } from '../api'
 import { useHostStream } from '../stream'
 import { totalSpeed as globalSpeed } from '../speed'
-import { fmtNum, fmtClock, fmtTokens, fmtDuration, alertLevel, asNum } from '../utils'
+import { fmtNum, fmtClock, fmtTokens, fmtDuration, alertLevel, asNum, metricLevel, FALLBACK_THRESHOLDS, FALLBACK_INVERTED } from '../utils'
+import { formatNumber, formatPercent } from '../format'
+import { scrollBehavior } from '../motion'
+import { createHistoryLoader } from '../historyLoader'
 import { chartTheme } from '../theme'
 import { copyText } from '../clipboard'
 import {
@@ -255,8 +291,32 @@ import { t } from '../i18n'
 
 const props = defineProps({ id: { type: String, required: true } })
 
-const { snapshot, connected, degraded, mode, setMode } = useHostStream(props.id)
+const { snapshot, connected, degraded, mode, setMode, status, error, retry, lastUpdated, pollIntervalMs, stale, transport } = useHostStream(props.id)
 const snap = computed(() => snapshot.value)
+
+const viewState = computed(() => {
+  if (snap.value) return 'ready'
+  if (status.value === 'error') {
+    const msg = String(error.value || '')
+    if (/404|not found|unknown host/i.test(msg)) return 'unknown'
+    return 'error'
+  }
+  return 'loading'
+})
+
+const thresholds = computed(() => {
+  const s = snap.value
+  if (s && s.thresholds && typeof s.thresholds === 'object') {
+    return { ...FALLBACK_THRESHOLDS, ...s.thresholds }
+  }
+  return FALLBACK_THRESHOLDS
+})
+
+const invertedMetrics = computed(() => {
+  const s = snap.value
+  if (s && Array.isArray(s.inverted_metrics)) return s.inverted_metrics
+  return FALLBACK_INVERTED
+})
 const eventFeedRef = ref(null)
 const tabsRef = ref(null)
 const activeTab = ref('overview')
@@ -326,12 +386,12 @@ const ctxUsedVal = computed(() => {
   const u = ctx.value.used
   return u === null || u === undefined ? null : u
 })
-const ctxLevel = computed(() => alertLevel(alerts.value, 'ctx'))
+const ctxLevel = computed(() => metricLevel(ctx.value.pct, 'ctx', thresholds.value, invertedMetrics.value))
 const ctxBarSub = computed(() => {
   const c = ctx.value
   if (c.used === null || c.used === undefined) return t('hostDetail.wait_task_end')
   if (c.pct === null || c.pct === undefined) return ''
-  const parts = [`${c.pct.toFixed(1)}%`]
+  const parts = [formatPercent(c.pct, 1)]
   if (c.remaining !== null && c.remaining !== undefined) parts.push(`${t('hostDetail.remaining_short')} ${fmtTokens(c.remaining)}`)
   return parts.join(' · ')
 })
@@ -347,14 +407,14 @@ const mtpPct = computed(() => {
   const a = mtp.value.acceptance
   return a === null || a === undefined ? null : a * 100
 })
-const mtpLevel = computed(() => alertLevel(alerts.value, 'mtp'))
+const mtpLevel = computed(() => metricLevel(mtpPct.value, 'mtp', thresholds.value, invertedMetrics.value))
 const speedSub = computed(() => {
   const src = snap.value && snap.value.llama.speed_source ? `${t('hostDetail.source')} ${snap.value.llama.speed_source}` : ''
   return [src, offlineNote.value].filter(Boolean).join(' · ')
 })
 const genFoot = computed(() => {
   const st = llama.value.log && llama.value.log.state
-  if (st && st.tg_tps !== null && st.tg_tps !== undefined) return `${t('hostDetail.task_avg_speed')} ${st.tg_tps.toFixed(1)}`
+  if (st && st.tg_tps !== null && st.tg_tps !== undefined) return `${t('hostDetail.task_avg_speed')} ${formatNumber(st.tg_tps, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`
   return ''
 })
 const genQualifiers = computed(() => composeSpeedQualifiers(
@@ -410,7 +470,7 @@ const promptFoot = computed(() => {
   if (st && st.phase === 'prompt_processing') {
     const parts = []
     if (st.prompt_progress !== null && st.prompt_progress !== undefined) {
-      parts.push(`${t('hostDetail.progress')} ${(st.prompt_progress * 100).toFixed(0)}%`)
+      parts.push(`${t('hostDetail.progress')} ${formatPercent(st.prompt_progress * 100, 0)}`)
     }
     if (prefillEta.value !== null) parts.push(`${t('hostDetail.eta_remaining')} ${fmtDuration(prefillEta.value)}`)
     return parts.join(' · ')
@@ -418,8 +478,8 @@ const promptFoot = computed(() => {
   const lp = lastPrefill.value
   if (lp) {
     const parts = []
-    if (lp.n_tokens) parts.push(`${fmtTokens(lp.n_tokens)} tokens`)
-    if (lp.progress !== null && lp.progress !== undefined) parts.push(`${t('hostDetail.progress')} ${(lp.progress * 100).toFixed(0)}%`)
+    if (lp.n_tokens) parts.push(`${fmtTokens(lp.n_tokens)} ${t('units.tokens')}`)
+    if (lp.progress !== null && lp.progress !== undefined) parts.push(`${t('hostDetail.progress')} ${formatPercent(lp.progress * 100, 0)}%`)
     return parts.join(' · ')
   }
   return ''
@@ -483,7 +543,7 @@ function scrollToSection(id) {
   const el = document.getElementById(id)
   if (!el || typeof window.scrollTo !== 'function') return
   const y = el.getBoundingClientRect().top + window.scrollY - stickyOffset()
-  window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' })
+  window.scrollTo({ top: Math.max(0, y), behavior: scrollBehavior() })
 }
 
 function selectTab(id) {
@@ -596,16 +656,49 @@ const topStats = computed(() => {
 })
 
 // ---------------- 实时总览仪表 ----------------
-// MTP 接受率阈值反向：低为差（<65 红 / 65-80 黄 / ≥80 绿）
-const mtpZones = computed(() => chartTheme().mtpZones)
-const mtpZoneColors = computed(() => chartTheme().mtpZoneColors)
+function hexToRgba(hex, alpha) {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(hex || '').trim())
+  if (!m) return hex
+  let h = m[1]
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('')
+  const r = parseInt(h.slice(0, 2), 16)
+  const g = parseInt(h.slice(2, 4), 16)
+  const b = parseInt(h.slice(4, 6), 16)
+  return `rgba(${r},${g},${b},${alpha})`
+}
+
+function thresholdMtpZones(chart, thresholdsMap, inverted) {
+  const mtpTh = thresholdsMap && thresholdsMap.mtp
+  const warn = mtpTh ? asNum(mtpTh.warn) : null
+  const danger = mtpTh ? asNum(mtpTh.danger) : null
+  const isInv = Array.isArray(inverted) ? inverted.includes('mtp') : true
+  if (warn === null || danger === null || (isInv && warn === 80 && danger === 65)) {
+    return { zones: chart.mtpZones, colors: chart.mtpZoneColors }
+  }
+  const low = Math.min(1, Math.max(0, Math.min(warn, danger) / 100))
+  const high = Math.min(1, Math.max(0, Math.max(warn, danger) / 100))
+  if (isInv) {
+    return {
+      zones: [[low, hexToRgba(chart.red, 0.16)], [high, hexToRgba(chart.amber, 0.16)], [1, hexToRgba(chart.green, 0.12)]],
+      colors: [[low, chart.red], [high, chart.amber], [1, chart.green]]
+    }
+  }
+  return {
+    zones: [[low, hexToRgba(chart.green, 0.12)], [high, hexToRgba(chart.amber, 0.16)], [1, hexToRgba(chart.red, 0.18)]],
+    colors: [[low, chart.green], [high, chart.amber], [1, chart.red]]
+  }
+}
+
+const mtpZones = computed(() => thresholdMtpZones(chartTheme(), thresholds.value, invertedMetrics.value).zones)
+const mtpZoneColors = computed(() => thresholdMtpZones(chartTheme(), thresholds.value, invertedMetrics.value).colors)
 const mtpGaugeSub = computed(() => {
   const a = mtp.value.accepted
   const g = mtp.value.generated
   const ml = mtp.value.mean_len
   if (a === null || a === undefined || g === null || g === undefined) return ''
   const spec = flags.value.spec_type ? `${flags.value.spec_type}×${flags.value.spec_draft_n_max ?? '?'} ` : ''
-  return `${spec}${fmtNum(a)} / ${fmtNum(g)} · mean ${ml === null || ml === undefined ? '—' : ml.toFixed(2)}`
+  const mean = ml === null || ml === undefined ? '—' : formatNumber(ml, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return `${spec}${fmtNum(a)} / ${fmtNum(g)} · ${t('hostDetail.mean')} ${mean}`
 })
 
 // ---------------- 总览 60s spark ----------------
@@ -635,13 +728,16 @@ const winS = ref(300)
 const history = ref(null)
 let histTimer = null
 
-async function loadHistory() {
+const historyLoader = createHistoryLoader({
   // 标签页隐藏时跳过轮询（省 CPU/带宽）；回到前台由 visibilitychange 立即补刷
-  if (typeof document !== 'undefined' && document.hidden) return
-  try {
-    history.value = await api.history(props.id, winS.value)
-  } catch (e) { /* ignore */ }
-}
+  isHidden: () => typeof document !== 'undefined' && document.hidden,
+  // Paused stream: issue no host requests at all.
+  getPaused: () => mode.value === 'paused',
+  load: (opts) => api.history(props.id, winS.value, opts),
+  onLoaded: (data) => { history.value = data }
+})
+const loadHistory = () => historyLoader.loadHistory()
+const abortHistory = () => historyLoader.abort()
 
 function onVisibilityChange() {
   if (typeof document !== 'undefined' && !document.hidden) loadHistory()
@@ -654,18 +750,18 @@ function seriesOf(name, opts = {}) {
 }
 
 const chartGen = computed(() => {
-  const s = seriesOf('gen_speed', { name: 'gen', color: chartTheme().cyan, area: true })
+  const s = seriesOf('gen_speed', { name: t('charts.series_gen'), color: chartTheme().cyan, area: true })
   return s ? [s] : []
 })
 const chartPrompt = computed(() => {
-  const s = seriesOf('prompt_speed', { name: 'prompt', color: chartTheme().green, area: true })
+  const s = seriesOf('prompt_speed', { name: t('charts.series_prompt'), color: chartTheme().green, area: true })
   return s ? [s] : []
 })
 const chartGpuUtil = computed(() => {
   const colors = [chartTheme().cyan, chartTheme().green, chartTheme().amber, chartTheme().red]
   const out = []
   for (let i = 0; i < 8; i++) {
-    const s = seriesOf(`gpu_util_${i}`, { name: `GPU${i}`, color: colors[i % colors.length] })
+    const s = seriesOf(`gpu_util_${i}`, { name: t('charts.gpu_n', { n: i }), color: colors[i % colors.length] })
     if (s) out.push(s)
   }
   return out
@@ -674,7 +770,7 @@ const chartGpuMem = computed(() => {
   const colors = [chartTheme().cyan, chartTheme().green, chartTheme().amber, chartTheme().red]
   const out = []
   for (let i = 0; i < 8; i++) {
-    const s = seriesOf(`gpu_mem_${i}`, { name: `GPU${i}`, color: colors[i % colors.length] })
+    const s = seriesOf(`gpu_mem_${i}`, { name: t('charts.gpu_n', { n: i }), color: colors[i % colors.length] })
     if (s) out.push(s)
   }
   return out
@@ -683,7 +779,7 @@ const chartGpuTemp = computed(() => {
   const colors = [chartTheme().cyan, chartTheme().green, chartTheme().amber, chartTheme().red]
   const out = []
   for (let i = 0; i < 8; i++) {
-    const s = seriesOf(`gpu_temp_${i}`, { name: `GPU${i}`, color: colors[i % colors.length] })
+    const s = seriesOf(`gpu_temp_${i}`, { name: t('charts.gpu_n', { n: i }), color: colors[i % colors.length] })
     if (s) out.push(s)
   }
   return out
@@ -692,13 +788,13 @@ const chartGpuPower = computed(() => {
   const colors = [chartTheme().cyan, chartTheme().green, chartTheme().amber, chartTheme().red]
   const out = []
   for (let i = 0; i < 8; i++) {
-    const s = seriesOf(`gpu_power_${i}`, { name: `GPU${i}`, color: colors[i % colors.length] })
+    const s = seriesOf(`gpu_power_${i}`, { name: t('charts.gpu_n', { n: i }), color: colors[i % colors.length] })
     if (s) out.push(s)
   }
   return out
 })
 const chartCpu = computed(() => {
-  const s = seriesOf('cpu', { name: 'CPU', color: chartTheme().cyan, area: true })
+  const s = seriesOf('cpu', { name: t('charts.series_cpu'), color: chartTheme().cyan, area: true })
   return s ? [s] : []
 })
 const chartMem = computed(() => {
@@ -719,16 +815,16 @@ const chartNet = computed(() => {
 })
 const chartLoad = computed(() => {
   const out = []
-  const l1 = seriesOf('load_1', { name: '1m', color: chartTheme().cyan })
-  const l5 = seriesOf('load_5', { name: '5m', color: chartTheme().green })
-  const l15 = seriesOf('load_15', { name: '15m', color: chartTheme().amber })
+  const l1 = seriesOf('load_1', { name: t('charts.load_1m'), color: chartTheme().cyan })
+  const l5 = seriesOf('load_5', { name: t('charts.load_5m'), color: chartTheme().green })
+  const l15 = seriesOf('load_15', { name: t('charts.load_15m'), color: chartTheme().amber })
   if (l1) out.push(l1)
   if (l5) out.push(l5)
   if (l15) out.push(l15)
   return out
 })
 const chartCtx = computed(() => {
-  const s = seriesOf('ctx_used', { name: 'n_tokens', color: chartTheme().cyan })
+  const s = seriesOf('ctx_used', { name: t('charts.series_ctx'), color: chartTheme().cyan })
   if (!s) return []
   const total = ctxTotal.value
   if (total) {
@@ -770,7 +866,15 @@ onMounted(() => {
   nextTick(updateActiveTabFromScroll)
 })
 watch(winS, loadHistory)
+watch(mode, (m, prev) => {
+  if (m === 'paused') {
+    abortHistory()
+    return
+  }
+  if (prev === 'paused') loadHistory()
+})
 onBeforeUnmount(() => {
+  abortHistory()
   if (histTimer) clearInterval(histTimer)
   if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityChange)
   if (typeof window !== 'undefined') {
@@ -804,6 +908,55 @@ onBeforeUnmount(() => {
   text-align: center;
   animation: dangerPulse 1.6s ease-in-out infinite;
 }
+.banner-warn {
+  margin: 14px 24px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--badge-warn-bg);
+  border: 1px solid var(--badge-warn-border);
+  color: var(--amber);
+  font-size: 12px;
+}
+.banner-warn-text { min-width: 0; overflow-wrap: anywhere; }
+.banner-retry,
+.state-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-soft, transparent);
+  color: var(--accent, var(--cyan));
+  border: 1px solid var(--accent-border, var(--card-border));
+  border-radius: 6px;
+  padding: 5px 14px;
+  font-size: 12px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.banner-retry:hover,
+.state-btn:hover { border-color: var(--card-border-hover); }
+.state-panel {
+  margin: 0;
+  padding: 28px 20px;
+  min-height: 280px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+}
+.state-icon { font-size: 28px; color: var(--amber); }
+.state-title { font-size: 16px; font-weight: 600; color: var(--text); }
+.state-desc { font-size: 12px; color: var(--text-dim); max-width: 52ch; overflow-wrap: anywhere; }
+.state-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+.skeleton-hero { height: 120px; }
+.skeleton-panel { height: 200px; }
+.skeleton-panel-lg { height: 300px; }
 .gauge-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -869,7 +1022,7 @@ onBeforeUnmount(() => {
   letter-spacing: 2px;
   color: var(--text-faint);
   padding: 0 4px;
-  border-bottom: 1px solid var(--hairline, rgba(143, 163, 200, 0.12));
+  border-bottom: 1px solid var(--hairline);
 }
 .trend-group:first-child { margin-top: -4px; }
 @media (max-width: 1500px) {
@@ -888,6 +1041,7 @@ onBeforeUnmount(() => {
   .hero-section { scroll-margin-top: 104px; }
   .gauge-row { grid-template-columns: 1fr; gap: 10px; }
   .task-row { grid-template-columns: 1fr; }
-  .banner-danger { margin: 12px 12px 0; }
+  .banner-danger,
+  .banner-warn { margin: 12px 12px 0; }
 }
 </style>

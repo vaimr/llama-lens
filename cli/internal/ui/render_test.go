@@ -74,7 +74,7 @@ func syntheticWorld() *model.World {
 			ReadMBs: 12.5, WriteMBs: 3.2,
 		},
 		Net:     model.NetInfo{Ifaces: []model.Iface{{Name: "eth0", RxMBs: 1.2, TxMBs: 0.4}}},
-		Process: &model.ProcInfo{Found: true, PID: 1693, CPUPctRealtime: pf(120.5), RSSMB: pi(18432), Threads: pi(13), Elapsed: "2h 15m"},
+		Process: []model.ProcInfo{{Found: true, PID: 1693, CPUPctRealtime: pf(120.5), RSSMB: pi(18432), Threads: pi(13), Elapsed: "2h 15m"}},
 		Service: model.ServiceInfo{Unit: "llama-server.service", Active: "active (running)", Memory: "18.0G"},
 		GPUs: []model.GPU{
 			{Index: 0, Name: "NVIDIA GeForce RTX 4090", MemTotalMB: 20480, MemUsedMB: 18621, MemFreeMB: 1859, UtilPct: 67, TempC: temp, PowerW: power, PowerLimitW: powerLim, FanPct: fan, ClockMHz: clock, PCIEGen: pcieGen, PCIEWidth: pcieW, PState: "P0", ECCCorrected: eccC, ECCUncorrected: eccU,
@@ -88,9 +88,9 @@ func syntheticWorld() *model.World {
 
 	for i := 0; i < 60; i++ {
 		w.PushHostRing(model.HostMetrics{
-			CPU: model.CPUInfo{UsagePct: pf(30 + float64(i%20)), Load: [3]float64{3, 2, 1}},
-			Mem: model.MemInfo{UsedMB: 40000 + i*10},
-			Net: model.NetInfo{Ifaces: []model.Iface{{Name: "eth0", RxMBs: 1 + float64(i%5), TxMBs: 0.5}}},
+			CPU:  model.CPUInfo{UsagePct: pf(30 + float64(i%20)), Load: [3]float64{3, 2, 1}},
+			Mem:  model.MemInfo{UsedMB: 40000 + i*10},
+			Net:  model.NetInfo{Ifaces: []model.Iface{{Name: "eth0", RxMBs: 1 + float64(i%5), TxMBs: 0.5}}},
 			Disk: model.DiskInfo{ReadMBs: 10, WriteMBs: 2},
 			GPUs: []model.GPU{{Index: 0, UtilPct: 50 + float64(i%40)}},
 		})

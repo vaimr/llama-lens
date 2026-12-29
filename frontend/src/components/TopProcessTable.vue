@@ -2,7 +2,7 @@
   <div class="top glass">
     <div class="panel-head">
       <span class="panel-title">{{ mode === 'cpu' ? t('topProcessTable.top_cpu') : t('topProcessTable.top_memory') }}</span>
-      <span class="mono faint small">Top {{ rows.length }}</span>
+      <span class="mono faint small">{{ t('topProcessTable.top_n', { n: rows.length }) }}</span>
     </div>
     <table class="tbl mono">
       <colgroup>
@@ -19,8 +19,8 @@
         <tr v-for="r in rows" :key="r.pid">
           <td class="num dim">{{ r.pid }}</td>
           <td :title="r.name" :class="{ hl: r.name === 'llama-server' }">{{ r.name }}</td>
-          <td class="num" :class="cpuClass(r.cpu_pct)">{{ r.cpu_pct.toFixed(1) }}</td>
-          <td class="num">{{ r.mem_pct.toFixed(1) }}</td>
+          <td class="num" :class="cpuClass(r.cpu_pct)">{{ formatNumber(r.cpu_pct, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }}</td>
+          <td class="num">{{ formatNumber(r.mem_pct, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }}</td>
           <td class="num dim">{{ fmtBytes(r.rss_mb * 1024 * 1024) }}</td>
         </tr>
         <tr v-if="!rows.length"><td colspan="5" class="faint">{{ t('topProcessTable.no_data') }}</td></tr>
@@ -31,6 +31,7 @@
 
 <script setup>
 import { fmtBytes } from '../utils'
+import { formatNumber } from '../format'
 import { t } from '../i18n'
 
 defineProps({

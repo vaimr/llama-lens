@@ -31,3 +31,10 @@ cli/dist/
 
 # screenshots in repo root
 /*.png
+
+# Playwright e2e/visual output
+frontend/test-results/
+frontend/playwright-report/
+
+# OpenCode runtime state
+.omo/

@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from .alerts import evaluate_alerts
-from .config import AppConfig, GlobalConfig, HostConfig
+from .config import AppConfig, GlobalConfig, HostConfig, INVERTED_METRICS
 from .events import EventDetector
 from .diff import DiffEngine
 from .llama_flags import parse_cmdline
@@ -32,6 +32,10 @@ log = logging.getLogger("llamalens.monitor")
 HOST_SERIES = ("cpu", "mem_used", "mem_buff_cache", "swap_used",
                "net_rx", "net_tx", "proc_cpu", "load_1", "load_5", "load_15")
 GPU_PREFIXES = ("gpu_util_", "gpu_mem_", "gpu_temp_", "gpu_power_")
+
+# Additive-поле payload'ов: метрики с инвертной логикой порогов
+# (значение НИЖЕ порога = alert), например mtp
+INVERTED_METRICS_LIST = sorted(INVERTED_METRICS)
 
 
 async def detect_backend_type(cfg: HostConfig) -> Optional[str]:
@@ -253,6 +257,26 @@ class HostMonitor:
             self._snapshot = self._build_snapshot(gen, prompt)
         return self._snapshot
 
+    def resolved_thresholds(self) -> Dict[str, Dict[str, float]]:
+        """Резолвнутые пороги этого хоста: копия cfg.thresholds
+        (глобальный дефолт → глобальный оверрайд → per-host оверрайд,
+        см. config.merge_thresholds), нормализованная к float.
+
+        Additive-поле snapshot/portal_summary/GET /api/thresholds.
+        """
+        out: Dict[str, Dict[str, float]] = {}
+        for metric, t in (self.cfg.thresholds or {}).items():
+            if not isinstance(t, dict):
+                continue
+            entry: Dict[str, float] = {}
+            for key in ("warn", "danger"):
+                v = t.get(key)
+                if v is not None:
+                    entry[key] = float(v)
+            if entry:
+                out[metric] = entry
+        return out
+
     def _build_snapshot(self, gen: float, prompt: float) -> Dict[str, Any]:
         now = time.time()
         llama = self.llama.state
@@ -398,6 +422,9 @@ class HostMonitor:
             "events": self.events.list(50),
             "stats": self.stats.snapshot(),
             "push_interval": self.global_cfg.push_interval,
+            # Additive (task 10.2): резолвнутые пороги хоста + инвертные метрики
+            "thresholds": self.resolved_thresholds(),
+            "inverted_metrics": INVERTED_METRICS_LIST,
         }
         snap["alerts"] = evaluate_alerts(self.cfg.thresholds, snap["llama"],
                                          host_metrics, log_snap)
@@ -528,6 +555,9 @@ class HostMonitor:
             "alerts": alerts,
             "alerts_count": len([a for a in alerts if a["level"] == "danger"]),
             "stats": self.stats.snapshot(),
+            # Additive (task 10.2): те же резолвнутые пороги, что в snapshot
+            "thresholds": snap["thresholds"],
+            "inverted_metrics": snap["inverted_metrics"],
         }
 
     def reset_stats(self, now: Optional[float] = None) -> Dict[str, Any]:

@@ -9,6 +9,8 @@
       <button
         class="btn-collapse"
         :title="collapsed ? t('stats.expand') : t('stats.collapse')"
+        :aria-label="collapsed ? t('stats.expand') : t('stats.collapse')"
+        :aria-expanded="!collapsed"
         @click="collapsed = !collapsed"
       >
         <span class="arrow" :class="{ down: !collapsed }">›</span>
@@ -23,6 +25,7 @@
       </button>
     </div>
 
+    <div class="table-wrap">
     <table class="tbl">
       <thead v-show="!collapsed">
         <tr>
@@ -30,7 +33,7 @@
           <th class="num">{{ t('stats.requests') }}</th>
           <th class="num" :title="t('stats.cached_note')">
             {{ t('stats.cached') }}
-            <span class="info-dot" @click.stop="showTooltip = !showTooltip">?</span>
+            <button type="button" class="info-dot" :aria-label="t('stats.cached_note')" @click.stop="showTooltip = !showTooltip">?</button>
           </th>
           <th class="num">{{ t('stats.processed') }}</th>
           <th class="num">{{ t('stats.generated') }}</th>
@@ -46,7 +49,7 @@
             <td class="num mono">{{ fmtTokens(row.stats.processed_tokens) }}</td>
             <td class="num mono">{{ fmtTokens(row.stats.generated_tokens) }}</td>
             <td class="num">
-              <button class="btn-reset" :title="t('stats.reset')" @click="onResetHost(row.id)">
+              <button class="btn-reset" :title="t('stats.reset')" :aria-label="`${t('stats.reset')} ${row.name}`" @click="onResetHost(row.id)">
                 ↺
               </button>
             </td>
@@ -64,6 +67,7 @@
         </tr>
       </tbody>
     </table>
+    </div>
 
     <div v-if="showTooltip" class="tooltip-box">{{ t('stats.cached_note') }}</div>
   </div>
@@ -73,6 +77,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { api } from '../api'
 import { fmtTokens } from '../utils'
+import { formatShortDateTime } from '../format'
 import { t } from '../i18n'
 
 const props = defineProps({
@@ -124,9 +129,7 @@ const windowSince = computed(() => {
     }
   }
   if (!earliest) return null
-  return new Date(earliest * 1000).toLocaleString([], {
-    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-  })
+  return formatShortDateTime(earliest)
 })
 
 // ---- reset ----
@@ -211,24 +214,25 @@ onBeforeUnmount(() => { clearTimeout(confirmTimer); clearTimeout(tooltipTimer) }
   transition: color 0.15s, background 0.15s;
   line-height: 1;
 }
-.btn-collapse:hover { color: var(--cyan); background: rgba(0, 229, 255, 0.08); }
+.btn-collapse:hover { color: var(--cyan); background: var(--accent-soft, transparent); }
 .arrow { display: inline-block; transition: transform 0.2s; }
 .arrow.down { transform: rotate(90deg); }
 
 /* table */
+.table-wrap { width: 100%; overflow-x: auto; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
 .tbl th {
   text-align: left;
   color: var(--text-faint);
   font-weight: 500;
   padding: 4px 8px;
-  border-bottom: 1px solid rgba(143, 163, 200, 0.15);
+  border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
   position: relative;
 }
 .tbl td {
   padding: 5px 8px;
-  border-bottom: 1px solid rgba(143, 163, 200, 0.07);
+  border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
   color: var(--text);
 }
@@ -247,7 +251,7 @@ onBeforeUnmount(() => { clearTimeout(confirmTimer); clearTimeout(tooltipTimer) }
   transition: color 0.15s, background 0.15s;
   line-height: 1;
 }
-.btn-reset:hover { color: var(--cyan); background: rgba(0, 229, 255, 0.08); }
+.btn-reset:hover { color: var(--cyan); background: var(--accent-soft, transparent); }
 
 /* host name link */
 .host-link {
@@ -272,6 +276,9 @@ onBeforeUnmount(() => { clearTimeout(confirmTimer); clearTimeout(tooltipTimer) }
 /* cached info dot */
 .info-dot {
   display: inline-flex;
+  padding: 0;
+  border: none;
+  font-family: inherit;
   align-items: center;
   justify-content: center;
   width: 14px;
@@ -285,7 +292,7 @@ onBeforeUnmount(() => { clearTimeout(confirmTimer); clearTimeout(tooltipTimer) }
   margin-left: 4px;
   vertical-align: middle;
 }
-.info-dot:hover { background: var(--cyan); color: #fff; }
+.info-dot:hover { background: var(--cyan); color: var(--bg); }
 
 /* tooltip */
 .tooltip-box {
@@ -299,6 +306,9 @@ onBeforeUnmount(() => { clearTimeout(confirmTimer); clearTimeout(tooltipTimer) }
   line-height: 1.4;
 }
 
+@media (max-width: 640px) {
+  .stats-panel { margin: 14px 12px 0; padding: 12px; }
+}
 /* collapse transition */
 .collapse-enter-active,
 .collapse-leave-active {

@@ -10,7 +10,7 @@
   --red: #ff3b5c;
   --text: #e6f1ff;
   --text-dim: #8fa3c8;
-  --text-faint: #5a6b8c;
+  --text-faint: #7a8cb0;
   --grid-line: rgba(0, 229, 255, 0.04);
   --chart-grid: rgba(143, 163, 200, 0.12);
   --chrome-top: 0px; /* 终端主题窗口标题栏高度，其余主题无 */
@@ -21,6 +21,44 @@
   --accent-border: color-mix(in srgb, var(--amber) 34%, transparent);
   --hairline: color-mix(in srgb, var(--card-border) 58%, transparent);
   --hairline-strong: color-mix(in srgb, var(--card-border) 82%, transparent);
+  /* Semantic surface/border/focus/disabled tokens (design D3). */
+  --surface-raised: color-mix(in srgb, var(--card-bg) 88%, transparent);
+  --surface-sunken: color-mix(in srgb, var(--bg) 72%, transparent);
+  --border-subtle: color-mix(in srgb, var(--card-border) 55%, transparent);
+  --border-strong: var(--card-border-hover);
+  --focus-ring: var(--cyan);
+  --text-disabled: var(--text-faint);
+  --disabled-bg: color-mix(in srgb, var(--card-bg) 58%, transparent);
+  --disabled-border: color-mix(in srgb, var(--card-border) 55%, transparent);
+  --overlay-bg: color-mix(in srgb, var(--bg) 62%, transparent);
+  --blur: 10px;
+  --header-bg: color-mix(in srgb, var(--bg) 62%, transparent);
+  --header-border: color-mix(in srgb, var(--cyan) 22%, transparent);
+  --track-bg: color-mix(in srgb, var(--text-dim) 22%, transparent);
+  --badge-ok-bg: color-mix(in srgb, var(--green) 10%, transparent);
+  --badge-ok-border: color-mix(in srgb, var(--green) 42%, transparent);
+  --badge-warn-bg: color-mix(in srgb, var(--amber) 10%, transparent);
+  --badge-warn-border: color-mix(in srgb, var(--amber) 42%, transparent);
+  --badge-danger-bg: color-mix(in srgb, var(--red) 12%, transparent);
+  --badge-danger-border: color-mix(in srgb, var(--red) 46%, transparent);
+  --badge-dim-bg: color-mix(in srgb, var(--text-dim) 8%, transparent);
+  --badge-dim-border: color-mix(in srgb, var(--text-dim) 32%, transparent);
+  --badge-ok-text: var(--green);
+  --badge-warn-text: var(--amber);
+  --badge-danger-text: var(--red);
+  --badge-dim-text: var(--text-dim);
+  --shadow-soft: 0 0 10px color-mix(in srgb, var(--accent) 14%, transparent);
+  /* Opaque mask stop for CSS mask-image gradients (never painted). */
+  --mask-opaque: #000;
+  --menu-bg: color-mix(in srgb, var(--card-bg) 94%, transparent);
+  --on-solid: #ffffff;
+  /* Decorative macOS window-control dots (terminal frame chrome). */
+  --traffic-red: #ff5f57;
+  --traffic-red-edge: #e0443e;
+  --traffic-yellow: #febc2e;
+  --traffic-yellow-edge: #d89e24;
+  --traffic-green: #28c840;
+  --traffic-green-edge: #1eae31;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -61,14 +99,14 @@ a:hover { text-decoration: underline; }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(143, 163, 200, 0.25); border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(0, 229, 255, 0.4); }
+::-webkit-scrollbar-thumb { background: var(--track-bg); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent-border); }
 
 /* ---------------- 玻璃卡片 ---------------- */
 .glass {
   background: var(--card-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(var(--blur, 10px));
+  -webkit-backdrop-filter: blur(var(--blur, 10px));
   border: 1px solid var(--hairline, var(--card-border));
   border-radius: 10px;
   transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
@@ -76,7 +114,7 @@ a:hover { text-decoration: underline; }
 .glass-hover:hover {
   border-color: var(--accent-border, var(--card-border-hover));
   transform: translateY(-1px);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: var(--shadow-soft);
 }
 
 /* ---------------- 阈值飘红 ---------------- */
@@ -120,15 +158,15 @@ a:hover { text-decoration: underline; }
   border: 1px solid;
   white-space: nowrap;
 }
-.badge.ok { color: var(--green); border-color: rgba(0, 255, 157, 0.4); background: rgba(0, 255, 157, 0.08); }
-.badge.warn { color: var(--amber); border-color: rgba(255, 197, 61, 0.4); background: rgba(255, 197, 61, 0.08); }
-.badge.danger { color: var(--red); border-color: rgba(255, 59, 92, 0.45); background: rgba(255, 59, 92, 0.1); }
-.badge.dim { color: var(--text-dim); border-color: rgba(143, 163, 200, 0.3); background: rgba(143, 163, 200, 0.06); }
+.badge.ok { color: var(--badge-ok-text); border-color: var(--badge-ok-border); background: var(--badge-ok-bg); }
+.badge.warn { color: var(--badge-warn-text); border-color: var(--badge-warn-border); background: var(--badge-warn-bg); }
+.badge.danger { color: var(--badge-danger-text); border-color: var(--badge-danger-border); background: var(--badge-danger-bg); }
+.badge.dim { color: var(--badge-dim-text); border-color: var(--badge-dim-border); background: var(--badge-dim-bg); }
 
 /* ---------------- 进度条 ---------------- */
 .bar {
   height: 6px;
-  background: rgba(143, 163, 200, 0.15);
+  background: var(--track-bg);
   border-radius: 3px;
   overflow: hidden;
   position: relative;
@@ -168,14 +206,14 @@ a:hover { text-decoration: underline; }
   border-radius: 2px;
 }
 
-.kv { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 12px; }
-.kv .k { color: var(--text-dim); flex: none; }
+.kv { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 12px; min-width: 0; }
+.kv .k { color: var(--text-dim); flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .kv .v { color: var(--text); text-align: right; word-break: break-all; }
 
 .dim { color: var(--text-dim); }
 .faint { color: var(--text-faint); }
 .small { font-size: 11px; }
-.muted { opacity: 0.55; }
+.muted { color: var(--text-dim); }
 
 /* 占位（数据不可用） */
 .placeholder {
@@ -218,16 +256,16 @@ a:hover { text-decoration: underline; }
   color: var(--text-faint);
   font-weight: 500;
   padding: 4px 8px;
-  border-bottom: 1px solid rgba(143, 163, 200, 0.15);
+  border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
 }
-.tbl td { padding: 4px 8px; border-bottom: 1px solid rgba(143, 163, 200, 0.07); white-space: nowrap; }
+.tbl td { padding: 4px 8px; border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
 .tbl tr:last-child td { border-bottom: none; }
 .tbl td.num, .tbl th.num { text-align: right; }
 
 /* 骨架屏 */
 .skeleton {
-  background: linear-gradient(90deg, rgba(143,163,200,0.06) 25%, rgba(143,163,200,0.14) 50%, rgba(143,163,200,0.06) 75%);
+  background: linear-gradient(90deg, var(--track-bg) 25%, var(--border-subtle) 50%, var(--track-bg) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.4s infinite;
   border-radius: 8px;
@@ -250,7 +288,7 @@ a:hover { text-decoration: underline; }
 .paused-watermark span {
   font-size: 64px;
   letter-spacing: 16px;
-  color: rgba(143, 163, 200, 0.12);
+  color: var(--track-bg);
   font-weight: 700;
 }
 
@@ -260,3 +298,77 @@ a:hover { text-decoration: underline; }
   to { opacity: 1; transform: translateY(0); }
 }
 .event-new { animation: slideIn 0.2s ease; }
+
+/* ---------------- Accessibility utilities ---------------- */
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+button:disabled,
+select:disabled,
+input:disabled,
+textarea:disabled,
+[aria-disabled='true'] {
+  color: var(--text-disabled) !important;
+  background: var(--disabled-bg) !important;
+  border-color: var(--disabled-border) !important;
+  border-style: dashed !important;
+  cursor: not-allowed !important;
+  opacity: 0.65;
+  filter: grayscale(0.7);
+}
+button:disabled:hover,
+[aria-disabled='true']:hover {
+  border-color: var(--disabled-border) !important;
+  color: var(--text-disabled) !important;
+}
+
+/* ---------------- Reduced motion ---------------- */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  *, *::before, *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+  .event-new, .skeleton, .card-danger, .dot.online, .banner-danger { animation: none !important; }
+}
+
+/* ---------------- Simplified rendering mode ---------------- */
+html[data-simplified='true'] {
+  --blur: 0px;
+}
+html[data-simplified='true'] .glass,
+html[data-simplified='true'] header,
+html[data-simplified='true'] .brandbar,
+html[data-simplified='true'] .topbar {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+html[data-simplified='true'] *,
+html[data-simplified='true'] *::before,
+html[data-simplified='true'] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  text-shadow: none !important;
+  box-shadow: none !important;
+}
+html[data-simplified='true'] .card-danger,
+html[data-simplified='true'] .dot.online,
+html[data-simplified='true'] .banner-danger,
+html[data-simplified='true'] .skeleton {
+  animation: none !important;
+}

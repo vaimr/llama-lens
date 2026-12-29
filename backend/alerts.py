@@ -23,9 +23,12 @@ def evaluate_alerts(thresholds: Dict[str, Dict[str, float]],
         t = thresholds.get(key) or {}
         warn, danger = t.get("warn"), t.get("danger")
         if key in INVERTED_METRICS:
+            # inverted（低于阈值告警）：低于 danger → danger；达到/低于 warn →
+            # warn（边界含等号 — parity-контракт с Go CLI и фикстурой
+            # backend/tests/fixtures/thresholds_parity.json）
             if danger is not None and value < danger:
                 add(metric, "danger", value, danger)
-            elif warn is not None and value < warn:
+            elif warn is not None and value <= warn:
                 add(metric, "warn", value, warn)
         else:
             if danger is not None and value >= danger:

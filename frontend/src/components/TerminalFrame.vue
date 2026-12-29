@@ -9,7 +9,7 @@
           <span class="tl green"><em>+</em></span>
         </div>
         <div class="ttitle">
-          <span>{{ titleBase }}</span><span v-if="totalSpeed > 0" class="tspeed"> · ⚡ {{ totalSpeed.toFixed(1) }} tok/s</span>
+          <span>{{ titleBase }}</span><span v-if="totalSpeed > 0" class="tspeed"> · ⚡ {{ formatNumber(totalSpeed, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }} {{ t('units.tok_s') }}</span>
         </div>
       </div>
       <!-- 会话首行：提示符 + 命令（命令已执行，光标不在此处） -->
@@ -28,7 +28,7 @@
     <!-- tmux 风格底部状态栏（左：窗口列表，右：主机 + 时间） -->
     <div v-if="term" class="tstatus">
       <span class="seg">0: llamalens*</span>
-      <span class="seg2">1: logs</span>
+      <span class="seg2">1: {{ t('terminal.logs') }}</span>
       <span class="tstatus-right"><span>user@ai.lan</span><span>{{ clock }}</span></span>
     </div>
   </div>
@@ -40,6 +40,7 @@ import { useRoute } from 'vue-router'
 import { themeState } from '../theme'
 import { totalSpeed } from '../speed'
 import { t } from '../i18n'
+import { formatNumber } from '../format'
 
 const route = useRoute()
 const term = computed(() => themeState.id === 'terminal')
@@ -89,8 +90,8 @@ onBeforeUnmount(() => {
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   padding: 0 14px;
-  background: #18181c;
-  border-bottom: 1px solid #000;
+  background: var(--term-titlebar, var(--bg));
+  border-bottom: 1px solid var(--term-border, var(--bg));
   font-size: 12px;
 }
 .tlights { display: flex; gap: 8px; }
@@ -110,15 +111,15 @@ onBeforeUnmount(() => {
   font-style: normal;
   font-size: 9px;
   line-height: 1;
-  color: rgba(0, 0, 0, 0.55);
+  color: color-mix(in srgb, var(--term-border, var(--bg)) 55%, transparent);
   opacity: 0;
 }
 .tlights:hover em { opacity: 1; }
-.tl.red { background: #ff5f57; box-shadow: inset 0 0 0 0.5px #e0443e; }
-.tl.yellow { background: #febc2e; box-shadow: inset 0 0 0 0.5px #d89e24; }
-.tl.green { background: #28c840; box-shadow: inset 0 0 0 0.5px #1eae31; }
-.ttitle { text-align: center; color: #787880; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 12px; }
-.ttitle .tspeed { color: #98c379; font-weight: 700; }
+.tl.red { background: var(--traffic-red); box-shadow: inset 0 0 0 0.5px var(--traffic-red-edge); }
+.tl.yellow { background: var(--traffic-yellow); box-shadow: inset 0 0 0 0.5px var(--traffic-yellow-edge); }
+.tl.green { background: var(--traffic-green); box-shadow: inset 0 0 0 0.5px var(--traffic-green-edge); }
+.ttitle { text-align: center; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 12px; }
+.ttitle .tspeed { color: var(--green); font-weight: 700; }
 
 /* ---------------- 提示符行 ---------------- */
 .tprompt {
@@ -129,12 +130,12 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pu { color: #98c379; font-weight: 700; }
-.pd { color: #c8c8cc; }
-.pc { color: #c8c8cc; }
+.pu { color: var(--green); font-weight: 700; }
+.pd { color: var(--text); }
+.pc { color: var(--text); }
 .tprompt.next { padding: 2px 24px 10px; }
 .cursor {
-  color: #98c379;
+  color: var(--green);
   margin-left: 2px;
   animation: termCursor 1.1s steps(1) infinite;
 }
@@ -153,14 +154,14 @@ onBeforeUnmount(() => {
   height: 24px;
   display: flex;
   align-items: center;
-  background: #18181c;
-  border-top: 1px solid #000;
+  background: var(--term-titlebar, var(--bg));
+  border-top: 1px solid var(--term-border, var(--bg));
   font-size: 11px;
   font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
 }
 .seg {
-  background: #98c379;
-  color: #0e0e10;
+  background: var(--green);
+  color: var(--bg);
   padding: 0 10px;
   height: 100%;
   display: flex;

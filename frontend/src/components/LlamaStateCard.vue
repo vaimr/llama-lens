@@ -91,7 +91,7 @@
           </div>
           <div class="kv" v-if="mtp.acceptance !== null && mtp.acceptance !== undefined">
             <span class="k">{{ t('llamaState.mtp_acceptance_rate') }}</span>
-            <span class="v mono" :class="mtpClass">{{ (mtp.acceptance * 100).toFixed(1) }}%<span v-if="mtp.accepted !== null && mtp.accepted !== undefined" class="dim"> · {{ mtp.accepted }}/{{ mtp.generated }}</span></span>
+            <span class="v mono mtp-val" :class="mtpClass">{{ mtpPctText }}%<span v-if="mtp.accepted !== null && mtp.accepted !== undefined" class="dim"> · {{ mtp.accepted }}/{{ mtp.generated }}</span></span>
           </div>
           <div class="kv">
             <span class="k">{{ t('llamaState.remaining_tokens') }}</span><span class="v mono">{{ nRemainText }}</span>
@@ -149,7 +149,8 @@
 
 <script setup>
 import { computed, watch, ref } from 'vue'
-import { fmtNum, fmtDuration } from '../utils'
+import { fmtNum, fmtDuration, metricLevel, FALLBACK_THRESHOLDS, FALLBACK_INVERTED } from '../utils'
+import { formatNumber } from '../format'
 import { t } from '../i18n'
 import { dataSourceKind } from '../presentation'
 import CopyButton from './CopyButton.vue'
@@ -161,7 +162,10 @@ const props = defineProps({
   flags: { type: Object, default: () => ({}) },
   now: { type: Number, default: 0 },
   backendType: { type: String, default: '' },
-  speedSource: { type: String, default: '' }
+  speedSource: { type: String, default: '' },
+  // Resolved per-host thresholds (task 10.3); null → shared defaults.
+  thresholds: { type: Object, default: null },
+  invertedMetrics: { type: Array, default: null }
 })
 
 const logAvailable = computed(() => !!(props.log && props.log.available))
@@ -241,14 +245,28 @@ const cacheHit = computed(() => {
   return s.n_prompt_tokens_cache / s.n_prompt_tokens
 })
 
-// MTP 接受率（task_end 行更新，与总览仪表同源；<65 红 / 65-80 黄 / ≥80 绿）
+// MTP 接受率（task_end 行更新，与总览仪表同源）。
+// Level comes from the resolved thresholds (task 10.3): mtp is inverted by
+// default (below warn/danger = alert); no hardcoded 65/80 comparisons.
 const mtp = computed(() => (props.log && props.log.mtp) || {})
+const mtpPctText = computed(() => {
+  const a = mtp.value.acceptance
+  if (a === null || a === undefined) return ''
+  return formatNumber(a * 100, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+})
 const mtpClass = computed(() => {
   const a = mtp.value.acceptance
   if (a === null || a === undefined) return ''
-  if (a < 0.65) return 'lv-danger'
-  if (a < 0.8) return 'lv-warn'
-  return 'lv-green'
+  const level = metricLevel(
+    a * 100,
+    'mtp',
+    props.thresholds || FALLBACK_THRESHOLDS,
+    props.invertedMetrics || FALLBACK_INVERTED,
+    'mtp'
+  )
+  if (level === 'danger') return 'lv-danger'
+  if (level === 'warn') return 'lv-warn'
+  return ''
 })
 const graphsReused = computed(() => {
   const g = props.log && props.log.graphs_reused
@@ -331,11 +349,11 @@ const cfgRows = computed(() => {
 
 <style scoped>
 .state-card { padding: 12px 16px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
-.state-card.active { border-color: rgba(0, 229, 255, 0.35); box-shadow: 0 0 12px rgba(0, 229, 255, 0.15); }
+.state-card.active { border-color: color-mix(in srgb, var(--cyan) 35%, transparent); box-shadow: 0 0 12px color-mix(in srgb, var(--cyan) 15%, transparent); }
 .head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .phase { font-size: 16px; font-weight: 700; }
-.lv-cyan { color: var(--cyan); text-shadow: 0 0 10px rgba(0, 229, 255, 0.5); }
-.lv-green { color: var(--green); text-shadow: 0 0 10px rgba(0, 255, 157, 0.5); }
+.lv-cyan { color: var(--cyan); text-shadow: 0 0 10px color-mix(in srgb, var(--cyan) 50%, transparent); }
+.lv-green { color: var(--green); text-shadow: 0 0 10px color-mix(in srgb, var(--green) 50%, transparent); }
 .elapsed { margin-left: auto; color: var(--cyan); }
 .progress-wrap { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .progress-wrap .bar { flex: 1; }
@@ -346,14 +364,14 @@ const cfgRows = computed(() => {
   gap: 2px;
   min-width: 0;
   padding: 8px 10px;
-  background: rgba(143, 163, 200, 0.06);
-  border: 1px solid rgba(143, 163, 200, 0.12);
+  background: color-mix(in srgb, var(--text-dim) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-dim) 12%, transparent);
   border-radius: 8px;
 }
 .s-label { font-size: 10px; color: var(--text-faint); letter-spacing: 1px; }
 .s-val { font-size: 18px; font-weight: 700; line-height: 1.15; }
-.s-val.cyan { color: var(--cyan); text-shadow: 0 0 10px rgba(0, 229, 255, 0.4); }
-.s-val.green { color: var(--green); text-shadow: 0 0 10px rgba(0, 255, 157, 0.4); }
+.s-val.cyan { color: var(--cyan); text-shadow: 0 0 10px color-mix(in srgb, var(--cyan) 40%, transparent); }
+.s-val.green { color: var(--green); text-shadow: 0 0 10px color-mix(in srgb, var(--green) 40%, transparent); }
 .s-val.dim { color: var(--text-dim); }
 .s-unit { font-size: 10px; color: var(--text-faint); }
 .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
@@ -365,7 +383,7 @@ const cfgRows = computed(() => {
   gap: 6px 16px;
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid rgba(143, 163, 200, 0.12);
+  border-top: 1px solid color-mix(in srgb, var(--text-dim) 12%, transparent);
 }
 .cfg { display: inline-flex; gap: 6px; font-size: 10px; }
 .cfg-k { color: var(--text-faint); }
@@ -392,7 +410,7 @@ const cfgRows = computed(() => {
   padding: 0;
   border: 1px solid var(--card-border);
   border-radius: 4px;
-  background: rgba(16, 24, 40, 0.55);
+  background: color-mix(in srgb, var(--card-bg) 55%, transparent);
   color: var(--text-dim);
   font-size: 13px;
   line-height: 1;
@@ -402,10 +420,10 @@ const cfgRows = computed(() => {
 .slot-btn:hover:not(:disabled) {
   color: var(--cyan);
   border-color: var(--card-border-hover);
-  background: rgba(0, 229, 255, 0.08);
+  background: color-mix(in srgb, var(--cyan) 8%, transparent);
 }
 .slot-btn:active:not(:disabled) {
-  background: rgba(0, 229, 255, 0.15);
+  background: color-mix(in srgb, var(--cyan) 15%, transparent);
 }
 .slot-btn:focus-visible {
   outline: 2px solid var(--cyan);

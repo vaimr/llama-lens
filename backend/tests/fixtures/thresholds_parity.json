@@ -1,0 +1,27 @@
+{
+  "description": "Shared threshold classification parity fixture consumed by backend pytest and Go CLI tests.",
+  "thresholds": {
+    "gpu_util": { "warn": 60, "danger": 75 },
+    "gpu_mem": { "warn": 85, "danger": 95 },
+    "gpu_temp": { "warn": 75, "danger": 85 },
+    "gpu_power": { "warn": 85, "danger": 95 },
+    "cpu": { "warn": 70, "danger": 80 },
+    "mem": { "warn": 85, "danger": 95 },
+    "disk": { "warn": 80, "danger": 90 },
+    "ctx": { "warn": 80, "danger": 90 },
+    "mtp": { "warn": 60, "danger": 45 }
+  },
+  "inverted_metrics": ["mtp"],
+  "cases": [
+    { "name": "cpu below warn", "kind": "cpu", "value": 69.9, "expected": null },
+    { "name": "cpu at warn", "kind": "cpu", "value": 70, "expected": "warn" },
+    { "name": "cpu at danger", "kind": "cpu", "value": 80, "expected": "danger" },
+    { "name": "gpu util below warn", "kind": "gpu_util", "value": 59.9, "expected": null },
+    { "name": "gpu util at warn", "kind": "gpu_util", "value": 60, "expected": "warn" },
+    { "name": "gpu util at danger", "kind": "gpu_util", "value": 75, "expected": "danger" },
+    { "name": "mtp above warn", "kind": "mtp_pct", "value": 65, "expected": null },
+    { "name": "mtp at warn boundary", "kind": "mtp_pct", "value": 60, "expected": "warn" },
+    { "name": "mtp at danger boundary", "kind": "mtp_pct", "value": 45, "expected": "warn" },
+    { "name": "mtp below danger", "kind": "mtp_pct", "value": 44.9, "expected": "danger" }
+  ]
+}

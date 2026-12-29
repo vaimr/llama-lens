@@ -8,7 +8,14 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "check:locales": "node scripts/check-locales.mjs"
+    "test:e2e": "playwright test smoke.spec.js states.spec.js responsive.spec.js reducedMotion.spec.js",
+    "test:visual": "playwright test visual.spec.js",
+    "test:a11y": "playwright test a11y.spec.js",
+    "test:load": "playwright test load.spec.js",
+    "check:locales": "node scripts/check-locales.mjs",
+    "check:tokens": "node scripts/check-tokens.mjs",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "profile:charts": "node scripts/profile-chart-update.mjs"
   },
   "dependencies": {
     "echarts": "^5.5.0",
@@ -16,6 +23,8 @@
     "vue-router": "^4.3.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "@vitejs/plugin-vue": "^5.0.4",
     "@vue/test-utils": "^2.4.6",
     "jsdom": "^25.0.1",

@@ -22,6 +22,22 @@ function initialLocale() {
 
 export const locale = ref(initialLocale())
 
+export function activeLocaleTag() {
+  return { en: 'en-US', ru: 'ru-RU', zh: 'zh-CN' }[locale.value] || 'en-US'
+}
+
+function fmtLocaleNum(value, digits = 0) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return '—'
+  try {
+    return new Intl.NumberFormat(activeLocaleTag(), {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits
+    }).format(Number(value))
+  } catch (e) {
+    return Number(value).toFixed(digits)
+  }
+}
+
 export function setLocale(l) {
   if (!SUPPORTED.includes(l)) return
   locale.value = l
@@ -106,11 +122,11 @@ export function formatEvent(event) {
       const id = d.task_id != null ? d.task_id : '?'
       if (d.total_tokens != null || d.duration_s != null || d.avg_tps != null) {
         const parts = []
-        if (d.total_tokens != null) parts.push(`${d.total_tokens} tokens`)
+        if (d.total_tokens != null) parts.push(`${fmtLocaleNum(d.total_tokens, 0)} ${t('units.tokens')}`)
         if (d.duration_s != null) parts.push(fmtDuration(d.duration_s))
-        if (d.avg_tps != null) parts.push(`avg ${d.avg_tps.toFixed(1)} tok/s`)
-        if (d.mtp_acceptance != null) parts.push(`MTP ${(d.mtp_acceptance * 100).toFixed(1)}%`)
-        if (d.ctx_used != null) parts.push(`ctx ${d.ctx_used}`)
+        if (d.avg_tps != null) parts.push(`${t('barCard.avg')} ${fmtLocaleNum(d.avg_tps, 1)} ${t('units.tok_s')}`)
+        if (d.mtp_acceptance != null) parts.push(`MTP ${fmtLocaleNum(d.mtp_acceptance * 100, 1)}%`)
+        if (d.ctx_used != null) parts.push(`ctx ${fmtLocaleNum(d.ctx_used, 0)}`)
         return t('eventFeed.ev_task_end_stats', { id, stats: parts.join(' · ') })
       }
       return t('eventFeed.ev_task_end', { id })

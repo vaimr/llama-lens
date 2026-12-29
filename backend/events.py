@@ -7,7 +7,9 @@
 - model: model_path 变化 → model_change
 - boot:  日志 "listening"/"model loaded" → llama_boot
 
-事件环形缓冲 200 条，字段 {ts, level, type, msg}。兼容 Python 3.9。
+事件环形缓冲 200 条，字段 {id, ts, level, type, msg, data}。兼容 Python 3.9。
+id — монотонный счётчик экземпляра (с 1); recovery-событие
+ссылается на активное alert-событие через data.alert_id。
 """
 import asyncio
 import time
@@ -33,16 +35,29 @@ class EventDetector:
         self._pending_task_end_timer = None
         self._ended_task_ids: deque = deque(maxlen=200)
         self._alert_levels: Dict[str, tuple] = {}
+        # Монотонный id событий (с 1, никогда не переиспользуется) + id
+        # последнего активного alert-события на metric (для pairing recovery).
+        self._next_id: int = 1
+        self._alert_event_ids: Dict[str, int] = {}
 
     # ------------------------------------------------------------------
-    def emit(self, ts: Optional[float], level: str, type_: str, msg: str, data: Optional[Dict[str, Any]] = None) -> None:
-        self.events.append({
+    def emit(self, ts: Optional[float], level: str, type_: str, msg: str, data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Добавляет событие в环形-буфер; возвращает его (с присвоенным id).
+
+        Поля ts/level/type/msg/data остаются как прежде; additive-ключ `id` —
+        монотонный счётчик экземпляра детектора (начинается с 1).
+        """
+        event = {
+            "id": self._next_id,
             "ts": ts if ts is not None else time.time(),
             "level": level,
             "type": type_,
             "msg": msg,
             "data": data or {},
-        })
+        }
+        self._next_id += 1
+        self.events.append(event)
+        return event
 
     def set_llama_online(self, ts: float, online: bool, model_name: str = "") -> None:
         if self._llama_online is None:
@@ -237,7 +252,11 @@ class EventDetector:
             msg = "%s %s %s %s（%s）" % (
                 self._alert_name(metric), _fmt_alert_val(metric, a.get("value")),
                 op, _fmt_alert_val(metric, a.get("threshold")), tag)
-            self.emit(now, level, "alert", msg, data={"metric": metric, "value": a.get("value"), "op": op, "threshold": a.get("threshold"), "level": level, "recovered": False})
+            event = self.emit(now, level, "alert", msg, data={"metric": metric, "value": a.get("value"), "op": op, "threshold": a.get("threshold"), "level": level, "recovered": False})
+            # Запоминаем id активного alert-события: recovery-событие
+            # будет ссылаться на него через data.alert_id. Эскалация
+            # (warn→danger) перезаписывает id на новый.
+            self._alert_event_ids[metric] = event["id"]
             self._alert_levels[metric] = (level, now)
         for metric, (level, last_emit) in list(self._alert_levels.items()):
             if level == "normal" or metric in current:
@@ -250,7 +269,8 @@ class EventDetector:
             if now - last_emit < self.ALERT_COOLDOWN_S:
                 self._alert_levels[metric] = (level, last_emit)
                 continue
-            self.emit(now, "info", "alert", "%s 恢复正常" % self._alert_name(metric), data={"metric": metric, "value": None, "op": None, "threshold": None, "level": "info", "recovered": True})
+            alert_id = self._alert_event_ids.pop(metric, None)
+            self.emit(now, "info", "alert", "%s 恢复正常" % self._alert_name(metric), data={"metric": metric, "value": None, "op": None, "threshold": None, "level": "info", "recovered": True, "alert_id": alert_id})
             self._alert_levels[metric] = ("normal", now)
 
     # ------------------------------------------------------------------

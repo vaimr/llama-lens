@@ -43,6 +43,9 @@ func main() {
 		cancel()
 	}()
 
+	// 面板解析阈值：--panel-url 时启动拉取 + 周期刷新；失败回退内置默认（不退出）。
+	startThresholdRefresh(ctx, world, c)
+
 	// 采集器
 	llama := collect.NewLlamaCollector(c, world, events)
 	host := collect.NewHostCollector(c, world, diff, events)
@@ -84,6 +87,39 @@ func main() {
 		fmt.Fprintln(os.Stderr, "提示：需要交互式终端（TTY）。可用 --once 输出单次文本快照。")
 		os.Exit(1)
 	}
+}
+
+// startThresholdRefresh：--panel-url 非空时，启动时拉取一次面板阈值（需 --host-id），
+// 之后每 30s 刷新（goroutine 随 ctx 退出）。host-id 缺失或面板不可达时打印警告并
+// 使用内置默认阈值（下次刷新自动重试），不影响 TUI 运行。
+func startThresholdRefresh(ctx context.Context, world *model.World, c *cfg.Config) {
+	if c.PanelURL == "" {
+		return // 独立模式：内置默认阈值
+	}
+	if c.HostID == "" {
+		fmt.Fprintln(os.Stderr, "警告: --panel-url 需要同时指定 --host-id；使用内置默认阈值")
+		return
+	}
+	apply := func() {
+		thr, err := model.FetchThresholds(c.PanelURL, c.HostID)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "警告: 拉取面板阈值失败（使用内置默认阈值）:", err)
+		}
+		world.SetThresholds(thr)
+	}
+	apply()
+	go func() {
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				apply()
+			}
+		}
+	}()
 }
 
 // runOnce 单次快照模式：等待首次采集后打印文本快照。

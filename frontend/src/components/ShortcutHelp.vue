@@ -1,6 +1,13 @@
 <template>
   <div v-if="open" class="sc-backdrop" @click.self="$emit('close')">
-    <div class="sc-dialog glass" role="dialog" aria-modal="true" :aria-label="t('shortcuts.title')">
+    <div
+      ref="dialogRef"
+      class="sc-dialog glass"
+      role="dialog"
+      aria-modal="true"
+      tabindex="-1"
+      :aria-label="t('shortcuts.title')"
+    >
       <div class="sc-head">
         <span class="sc-title">{{ t('shortcuts.title') }}</span>
         <button type="button" class="sc-close" :aria-label="t('shortcuts.close')" @click="$emit('close')">×</button>
@@ -32,13 +39,24 @@
 </template>
 
 <script setup>
+import { ref, computed } from 'vue'
 import { t } from '../i18n'
+import { useFocusTrap } from '../useFocusTrap'
 
-defineProps({
+const props = defineProps({
   open: { type: Boolean, default: false },
   tabCount: { type: Number, default: 0 }
 })
-defineEmits(['close'])
+const emit = defineEmits(['close'])
+
+const dialogRef = ref(null)
+
+// Focus trap: on open, focus moves inside the dialog; Tab/Shift+Tab cycle
+// within; Escape closes; on close focus returns to the previously focused
+// element (the trigger).
+useFocusTrap(dialogRef, computed(() => props.open), {
+  onEscape: () => emit('close')
+})
 </script>
 
 <style scoped>
@@ -50,7 +68,7 @@ defineEmits(['close'])
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(0, 0, 0, 0.48);
+  background: color-mix(in srgb, var(--mask-opaque) 48%, transparent);
 }
 .sc-dialog {
   width: min(440px, 100%);

@@ -12,7 +12,7 @@
 
     <div v-if="loadingPct !== null" class="progress-wrap">
       <div class="bar"><i class="green" :style="{ width: loadingPct + '%' }"></i></div>
-      <span class="mono small dim">{{ loadingPct.toFixed(0) }}%</span>
+      <span class="mono small dim">{{ formatPercent(loadingPct, 0) }}</span>
     </div>
 
     <div class="grp-row">
@@ -83,7 +83,7 @@
         <div class="stat-row">
           <div class="stat">
             <div class="stat-k">{{ t('enginePanel.gap_max') }}</div>
-            <div class="stat-v mono">{{ gapsInfo.max !== null ? Math.round(gapsInfo.max) + ' ms' : '—' }}</div>
+            <div class="stat-v mono">{{ gapsInfo.max !== null ? `${fmtNum(gapsInfo.max, 0)} ${t('units.ms')}` : '—' }}</div>
           </div>
         </div>
         <div v-if="gapsInfo.parts.length" class="stat causes">
@@ -139,6 +139,7 @@
 <script setup>
 import { computed } from 'vue'
 import { fmtNum, fmtTokens, fmtBytes, fmtDuration } from '../utils'
+import { formatNumber, formatPercent, formatDateTime } from '../format'
 import { t } from '../i18n'
 import RequestExplorer from './RequestExplorer.vue'
 
@@ -231,7 +232,7 @@ const kvText = computed(() => {
   const kv = live.value.kv
   if (!kv || !isNum(kv.used_tokens) || !isNum(kv.capacity_tokens) || kv.capacity_tokens <= 0) return ''
   const pct = (kv.used_tokens / kv.capacity_tokens) * 100
-  return `${fmtNum(kv.used_tokens)} / ${fmtNum(kv.capacity_tokens)} (${pct.toFixed(1)}%)`
+  return `${fmtNum(kv.used_tokens)} / ${fmtNum(kv.capacity_tokens)} (${formatPercent(pct, 1)})`
 })
 
 const capabilityItems = computed(() => {
@@ -267,7 +268,7 @@ const capabilityItems = computed(() => {
 
 const fmtMs = (ms) => {
   if (!isNum(ms)) return '—'
-  if (ms < 1000) return `${Math.round(ms)} ms`
+  if (ms < 1000) return `${fmtNum(ms, 0)} ${t('units.ms')}`
   return fmtDuration(ms / 1000)
 }
 
@@ -280,21 +281,21 @@ const totalsRows = computed(() => {
   if (isNum(tt.prompt)) rows.push([t('enginePanel.prompt_tokens'), fmtNum(tt.prompt)])
   if (isNum(tt.reused)) {
     let v = fmtNum(tt.reused)
-    if (isNum(tt.prompt) && tt.prompt > 0) v += ` (${(tt.reused / tt.prompt * 100).toFixed(1)}%)`
+    if (isNum(tt.prompt) && tt.prompt > 0) v += ` (${formatPercent(tt.reused / tt.prompt * 100, 1)})`
     rows.push([t('enginePanel.reused_cache'), v])
   }
   if (isNum(tt.written)) rows.push([t('enginePanel.written_tokens'), fmtNum(tt.written)])
   if (isNum(tt.prompt_ms)) rows.push([t('enginePanel.time_reading'), fmtMs(tt.prompt_ms)])
   if (isNum(tt.decode_ms)) rows.push([t('enginePanel.time_generating'), fmtMs(tt.decode_ms)])
   if (isNum(tt.written) && isNum(tt.decode_ms) && tt.decode_ms > 0) {
-    rows.push([t('enginePanel.avg_decode'), `${(tt.written / (tt.decode_ms / 1000)).toFixed(1)} t/s`])
+    rows.push([t('enginePanel.avg_decode'), `${formatNumber(tt.written / (tt.decode_ms / 1000), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${t('units.t_s')}`])
   }
   if (isNum(tt.prompt) && isNum(tt.reused) && isNum(tt.prompt_ms) && tt.prompt_ms > 0) {
     const read = Math.max(0, tt.prompt - tt.reused)
-    rows.push([t('enginePanel.avg_read'), `${(read / (tt.prompt_ms / 1000)).toFixed(0)} t/s`])
+    rows.push([t('enginePanel.avg_read'), `${formatNumber(read / (tt.prompt_ms / 1000), { maximumFractionDigits: 0 })} ${t('units.t_s')}`])
   }
   if (isNum(tt.since) && tt.since > 0) {
-    rows.push([t('enginePanel.counting_since'), new Date(tt.since * 1000).toLocaleString(), true])
+    rows.push([t('enginePanel.counting_since'), formatDateTime(tt.since), true])
   }
   return rows
 })
@@ -305,11 +306,11 @@ const bestRows = computed(() => {
   const rows = []
   if (b.decode && isNum(b.decode.tok_s)) {
     const extra = b.decode.id ? ` · ${b.decode.id}` : ''
-    rows.push([t('enginePanel.best_decode'), `${Number(b.decode.tok_s).toFixed(1)} t/s${extra}`, b.decode.id || ''])
+    rows.push([t('enginePanel.best_decode'), `${formatNumber(b.decode.tok_s, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${t('units.t_s')}${extra}`, b.decode.id || ''])
   }
   if (b.prefill && isNum(b.prefill.tok_s)) {
     const extra = b.prefill.id ? ` · ${b.prefill.id}` : ''
-    rows.push([t('enginePanel.best_prefill'), `${fmtNum(b.prefill.tok_s)} t/s${extra}`, b.prefill.id || ''])
+    rows.push([t('enginePanel.best_prefill'), `${fmtNum(b.prefill.tok_s)} ${t('units.t_s')}${extra}`, b.prefill.id || ''])
   }
   return rows
 })
@@ -337,7 +338,7 @@ const conversationRows = computed(() => {
   if (pos(c.refused)) rows.push([t('enginePanel.refused'), fmtNum(c.refused)])
   if (pos(c.restored)) {
     let v = fmtNum(c.restored)
-    if (isNum(c.restored_ms)) v += ` · ${Math.round(c.restored_ms)} ms`
+    if (isNum(c.restored_ms)) v += ` · ${fmtNum(c.restored_ms, 0)} ${t('units.ms')}`
     rows.push([t('enginePanel.restored'), v])
   }
   return rows
@@ -426,12 +427,12 @@ const requests = computed(() => (Array.isArray(tm.value.requests) ? tm.value.req
   color: var(--text-faint);
   font-weight: 500;
   padding: 3px 8px;
-  border-bottom: 1px solid var(--hairline, rgba(143, 163, 200, 0.15));
+  border-bottom: 1px solid var(--hairline);
   white-space: nowrap;
 }
 .req-tbl td {
   padding: 3px 8px;
-  border-bottom: 1px solid var(--hairline, rgba(143, 163, 200, 0.07));
+  border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
   color: var(--text);
 }

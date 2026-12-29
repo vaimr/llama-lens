@@ -1,9 +1,10 @@
 import { heatColor } from './theme'
+import { formatNumber } from './format'
 
 function fmtSeconds(n) {
   const v = Number(n)
   if (!Number.isFinite(v) || v <= 0) return '1'
-  return Number.isInteger(v) ? String(v) : v.toFixed(1)
+  return formatNumber(v, { minimumFractionDigits: 0, maximumFractionDigits: 1 })
 }
 
 // Hero speed qualifiers (design D-1): aggregation window + slot scope,

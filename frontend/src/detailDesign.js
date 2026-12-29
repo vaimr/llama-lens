@@ -1,4 +1,5 @@
 import { fmtNum, fmtTokens } from './utils'
+import { formatNumber } from './format'
 
 function isNum(v) {
   return typeof v === 'number' && Number.isFinite(v)
@@ -64,20 +65,20 @@ export function lastRequestParts(req, t) {
     parts.push(t('lastRequest.prompt', { n: fmtNum(req.prompt_tokens) }))
   }
   if (isNum(req.prompt_ms)) {
-    parts.push(t('lastRequest.read', { s: (req.prompt_ms / 1000).toFixed(2) }))
+    parts.push(t('lastRequest.read', { s: formatNumber(req.prompt_ms / 1000, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }))
   }
   if (isNum(req.prompt_tokens) && req.prompt_tokens > 0 && isNum(req.reused)) {
     const pct = Math.max(0, Math.min(100, (req.reused / req.prompt_tokens) * 100))
-    parts.push(t('lastRequest.cached', { pct: pct.toFixed(0) }))
+    parts.push(t('lastRequest.cached', { pct: formatNumber(pct, { maximumFractionDigits: 0 }) }))
   }
   if (isNum(req.output_tokens)) {
     parts.push(t('lastRequest.output', { n: fmtNum(req.output_tokens) }))
   }
   if (isNum(req.decode_tok_s)) {
-    parts.push(t('lastRequest.rate', { rate: Number(req.decode_tok_s).toFixed(1) }))
+    parts.push(t('lastRequest.rate', { rate: formatNumber(req.decode_tok_s, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }))
   }
   if (isNum(req.ttft_s)) {
-    parts.push(t('lastRequest.ttft', { s: Number(req.ttft_s).toFixed(2) }))
+    parts.push(t('lastRequest.ttft', { s: formatNumber(req.ttft_s, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }))
   }
   return parts
 }
@@ -90,10 +91,10 @@ export function lastPrefillParts(lastPrefill, now, t) {
     parts.push(t('lastRequest.prompt', { n: fmtTokens(lastPrefill.n_tokens) }))
   }
   if (isNum(lastPrefill.speed)) {
-    parts.push(t('lastRequest.rate', { rate: Number(lastPrefill.speed).toFixed(1) }))
+    parts.push(t('lastRequest.rate', { rate: formatNumber(lastPrefill.speed, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }))
   }
   if (isNum(lastPrefill.ts) && isNum(now) && now >= lastPrefill.ts) {
-    parts.push(t('lastRequest.ago', { s: Math.round(now - lastPrefill.ts) }))
+    parts.push(t('lastRequest.ago', { s: formatNumber(now - lastPrefill.ts, { maximumFractionDigits: 0 }) }))
   }
   return parts
 }

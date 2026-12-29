@@ -11,22 +11,24 @@ import (
 )
 
 type Config struct {
-	Name            string   // 显示名（默认取 hostname）
-	LlamaHost       string   // llama-server 地址
-	LlamaPort       int      // llama-server 端口
-	LlamaPath       string   // llama-server URL 前缀（可选，如 "v1/llama"）
-	LlamaInterval   float64  // /slots 轮询间隔（秒）
-	LlamaSlowInterval float64 // /props + /v1/models 轮询间隔（秒）
-	LlamaTimeout    float64  // HTTP 超时（秒）
-	SysInterval     float64  // 主机指标采集间隔（秒）
-	ProcessName     string   // llama-server 进程名（/proc comm 精确匹配）
-	Unit            string   // systemd unit 名（journalctl -u / systemctl show）
-	LogSource       string   // journal | file
-	LogPath         string   // 日志文件路径（LogSource=file 时必填）
-	Mounts          []string // df 监控的挂载点
-	Once            bool     // 单次快照（非 TUI，打印文本后退出）
-	DumpFrame       string   // 每次渲染帧的原始字节写入该文件（排查终端显示问题）
-	NoColor         bool     // 禁用所有颜色（纯 ASCII 渲染，排查终端颜色显示问题用）
+	Name              string   // 显示名（默认取 hostname）
+	LlamaHost         string   // llama-server 地址
+	LlamaPort         int      // llama-server 端口
+	LlamaPath         string   // llama-server URL 前缀（可选，如 "v1/llama"）
+	LlamaInterval     float64  // /slots 轮询间隔（秒）
+	LlamaSlowInterval float64  // /props + /v1/models 轮询间隔（秒）
+	LlamaTimeout      float64  // HTTP 超时（秒）
+	SysInterval       float64  // 主机指标采集间隔（秒）
+	ProcessName       string   // llama-server 进程名（/proc comm 精确匹配）
+	Unit              string   // systemd unit 名（journalctl -u / systemctl show）
+	LogSource         string   // journal | file
+	LogPath           string   // 日志文件路径（LogSource=file 时必填）
+	Mounts            []string // df 监控的挂载点
+	Once              bool     // 单次快照（非 TUI，打印文本后退出）
+	DumpFrame         string   // 每次渲染帧的原始字节写入该文件（排查终端显示问题）
+	NoColor           bool     // 禁用所有颜色（纯 ASCII 渲染，排查终端颜色显示问题用）
+	PanelURL          string   // 面板基础 URL（如 http://panel:8000；空 = 独立运行，用内置默认阈值）
+	HostID            string   // 主机 ID（--panel-url 时用于拉取 /api/thresholds 中该主机的阈值）
 }
 
 func Default() *Config {
@@ -67,6 +69,8 @@ func Parse(args []string) *Config {
 	fs.BoolVar(&c.Once, "once", false, "单次快照模式（打印文本后退出，非 TUI）")
 	fs.StringVar(&c.DumpFrame, "dump-frame", "", "每次渲染帧的原始字节写入该文件（每次覆盖；排查终端显示问题时配合 p 暂停使用）")
 	fs.BoolVar(&c.NoColor, "no-color", false, "禁用所有颜色（纯文本渲染；排查终端颜色显示问题用）")
+	fs.StringVar(&c.PanelURL, "panel-url", "", "面板基础 URL（如 http://panel:8000）；设置后启动时及每 30s 从 <panel-url>/api/thresholds 拉取解析阈值（需配合 --host-id；不可达时回退内置默认）")
+	fs.StringVar(&c.HostID, "host-id", "", "主机 ID（--panel-url 时必填：用于在 /api/thresholds 响应中定位该主机的阈值；为空时跳过拉取、使用内置默认）")
 	fs.Parse(args)
 
 	if mounts != "" {

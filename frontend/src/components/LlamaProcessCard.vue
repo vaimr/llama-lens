@@ -7,13 +7,13 @@
 
     <template v-if="found">
       <div v-for="(p, idx) in processList" :key="p.pid" :class="['proc-card', { multi: processList.length > 1 }]">
-        <div v-if="processList.length > 1" class="proc-label">Process {{ idx + 1 }}</div>
+        <div v-if="processList.length > 1" class="proc-label">{{ t('llamaProcess.process_n', { n: idx + 1 }) }}</div>
         <div class="metrics mono">
-          <div class="m"><span class="v">{{ p.pid }}</span><span class="k">PID</span></div>
+          <div class="m"><span class="v">{{ p.pid }}</span><span class="k">{{ t('llamaProcess.pid') }}</span></div>
           <div class="m"><span class="v" :class="cpuLevelClass(p)">{{ cpuRtText(p) }}</span><span class="k">{{ t('llamaProcess.realtime_cpu') }}</span></div>
           <div class="m"><span class="v">{{ cpuLifeText(p) }}</span><span class="k">{{ t('llamaProcess.cumulative_cpu') }}</span></div>
-          <div class="m"><span class="v">{{ rssText(p) }}</span><span class="k">RSS</span></div>
-          <div class="m"><span class="v">{{ vszText(p) }}</span><span class="k">VSZ</span></div>
+          <div class="m"><span class="v">{{ rssText(p) }}</span><span class="k">{{ t('llamaProcess.rss') }}</span></div>
+          <div class="m"><span class="v">{{ vszText(p) }}</span><span class="k">{{ t('llamaProcess.vsz') }}</span></div>
           <div class="m"><span class="v">{{ threadsVal(p) ?? '—' }}</span><span class="k">{{ t('llamaProcess.threads') }}</span></div>
           <div class="m"><span class="v">{{ elapsedVal(p) || '—' }}</span><span class="k">{{ t('llamaProcess.uptime') }}</span></div>
         </div>
@@ -23,7 +23,7 @@
           <span class="k">{{ t('llamaProcess.started_at') }}</span><span class="v">{{ service.since || '—' }}</span>
           <span class="k">{{ t('llamaProcess.cumulative_cpu') }}</span><span class="v">{{ service.cpu_total || '—' }}</span>
           <span class="k">{{ t('llamaProcess.memory') }}</span><span class="v">{{ service.memory || '—' }}<span v-if="service.memory_peak" class="faint"> ({{ t('llamaProcess.peak') }} {{ service.memory_peak }})</span></span>
-          <span class="k">Tasks</span><span class="v">{{ service.tasks || '—' }}</span>
+          <span class="k">{{ t('llamaProcess.tasks') }}</span><span class="v">{{ service.tasks || '—' }}</span>
         </div>
 
         <div class="collapse-head" :class="{ open: _state(p.pid)?._cmdOpen }" @click="toggleOpen(p.pid, '_cmdOpen')">
@@ -34,7 +34,7 @@
         </div>
 
         <div v-if="flagRows(p).length" class="collapse-head" :class="{ open: _state(p.pid)?._flagOpen }" @click="toggleOpen(p.pid, '_flagOpen')">
-          <span class="arrow">▸</span> {{ t('llamaProcess.params_table') }}（{{ flagRows(p).length }}）
+          <span class="arrow">▸</span> {{ t('llamaProcess.params_table_count', { count: flagRows(p).length }) }}
         </div>
         <div class="collapse-body" :class="{ open: _state(p.pid)?._flagOpen }">
           <div class="flags">
@@ -53,7 +53,7 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { fmtBytes } from '../utils'
+import { fmtBytes, fmtPct } from '../utils'
 import { t } from '../i18n'
 
 const props = defineProps({
@@ -204,11 +204,11 @@ const found = computed(() => processList.value.length > 0)
 
 const cpuRtText = (p) => {
   const v = p.cpu_pct_realtime ?? null
-  return v === null ? '—' : v.toFixed(1) + '%'
+  return v === null ? '—' : fmtPct(v, 1)
 }
 const cpuLifeText = (p) => {
   const v = p.cpu_pct_lifetime
-  return v === null || v === undefined ? '—' : v.toFixed(1) + '%'
+  return v === null || v === undefined ? '—' : fmtPct(v, 1)
 }
 const rssText = (p) => (p.rss_mb ? fmtBytes(p.rss_mb * 1024 * 1024) : '—')
 const vszText = (p) => (p.vsz_mb ? fmtBytes(p.vsz_mb * 1024 * 1024) : '—')
@@ -240,7 +240,7 @@ const cpuLevelClass = (p) => {
   grid-template-columns: 52px 1fr;
   column-gap: 8px;
   row-gap: 3px;
-  border-top: 1px solid rgba(143, 163, 200, 0.1);
+  border-top: 1px solid var(--hairline);
   padding-top: 8px;
   margin-bottom: 6px;
   font-size: 11px;
@@ -248,7 +248,7 @@ const cpuLevelClass = (p) => {
 .service .k { color: var(--text-faint); }
 .service .v { color: var(--text); word-break: break-all; }
 .cmdline {
-  background: rgba(5, 8, 14, 0.6);
+  background: var(--surface-sunken);
   border-radius: 6px;
   padding: 8px 10px;
   font-size: 11px;

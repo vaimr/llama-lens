@@ -1,5 +1,7 @@
 import * as echarts from 'echarts'
 import { chartTheme } from './index'
+import { prefersReducedMotion } from '../motion'
+import { formatNumber, formatTime } from '../format'
 
 const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
 
@@ -17,7 +19,11 @@ export function baseOption() {
       borderWidth: 1,
       ...(t.glow ? {} : { borderRadius: 0 }),
       textStyle: { color: t.tooltipText, fontSize: 11, ...mono },
-      axisPointer: { lineStyle: { color: t.axisPointer } }
+      valueFormatter: (value) => (value === null || value === undefined ? '—' : formatNumber(value, { maximumFractionDigits: 2 })),
+      axisPointer: {
+        lineStyle: { color: t.axisPointer },
+        label: { formatter: (p) => formatTime(p.value / 1000) }
+      }
     },
     xAxis: {
       type: 'time',
@@ -26,10 +32,7 @@ export function baseOption() {
         color: t.dim,
         fontSize: 10,
         ...mono,
-        formatter: (v) => {
-          const d = new Date(v)
-          return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
-        }
+        formatter: (v) => formatTime(v / 1000)
       },
       splitLine: { show: false }
     },
@@ -79,16 +82,24 @@ export function initChart(el) {
   return echarts.init(el, null, { renderer: 'canvas' })
 }
 
-export function gaugeOption(value, color, zones) {
-  const t = chartTheme()
+// Value handed to the gauge series data (clamped 0..100, rounded to 0.1).
+// Shared by full gaugeOption builds and incremental per-tick setOption
+// updates (design D10) so both paths stay byte-identical.
+export function gaugeDataValue(value) {
   const has = value !== null && value !== undefined && Number.isFinite(value)
   const v = has ? Math.max(0, Math.min(100, value)) : 0
+  return Math.round(v * 10) / 10
+}
+
+export function gaugeOption(value, color, zones) {
+  const t = chartTheme()
   const zoneColors = zones || t.gaugeZones
+  const reduced = prefersReducedMotion()
   return {
     backgroundColor: 'transparent',
-    animation: true,
-    animationDuration: 300,
-    animationDurationUpdate: 300,
+    animation: !reduced,
+    animationDuration: reduced ? 0 : 300,
+    animationDurationUpdate: reduced ? 0 : 300,
     animationEasingUpdate: 'cubicOut',
     series: [
       {
@@ -150,7 +161,7 @@ export function gaugeOption(value, color, zones) {
         },
         title: { show: false },
         detail: { show: false },
-        data: [{ value: Math.round(v * 10) / 10 }]
+        data: [{ value: gaugeDataValue(value) }]
       }
     ]
   }

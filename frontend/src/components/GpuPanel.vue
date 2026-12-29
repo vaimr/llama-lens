@@ -14,7 +14,7 @@
     <div class="gpu-body">
       <div class="gauge-wrap">
         <svg class="gauge" viewBox="0 0 100 100">
-          <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(143,163,200,0.15)" stroke-width="8" />
+          <circle cx="50" cy="50" r="42" fill="none" class="gauge-track" stroke-width="8" />
           <circle
             cx="50" cy="50" r="42" fill="none"
             :stroke="gaugeColor" stroke-width="8" stroke-linecap="round"
@@ -57,7 +57,7 @@
           <div class="apps-title small dim">{{ t('gpuPanel.occupied_processes') }}</div>
           <div v-for="a in apps" :key="a.pid" class="kv small mono">
             <span class="k">{{ a.name }}</span>
-            <span class="v">pid {{ a.pid }} · {{ fmtNum(a.mem_mb, 0) }} MB</span>
+            <span class="v">{{ t('llamaProcess.pid') }} {{ a.pid }} · {{ fmtNum(a.mem_mb, 0) }} MB</span>
           </div>
         </div>
       </div>
@@ -67,7 +67,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { fmtNum, alertOf, asNum } from '../utils'
+import { fmtNum, fmtPct, alertOf, asNum } from '../utils'
 import { t } from '../i18n'
 
 const props = defineProps({
@@ -77,7 +77,7 @@ const props = defineProps({
 
 const idx = computed(() => props.gpu.index ?? 0)
 const util = computed(() => props.gpu.util_pct ?? null)
-const utilText = computed(() => (util.value === null ? '—' : Math.round(util.value) + '%'))
+const utilText = computed(() => (util.value === null ? '—' : fmtPct(util.value, 0)))
 
 const CIRC = 2 * Math.PI * 42
 const dash = computed(() => {
@@ -95,7 +95,7 @@ const gaugeColor = computed(() => {
 const memTotal = computed(() => props.gpu.mem_total_mb || 0)
 const memUsed = computed(() => props.gpu.mem_used_mb ?? 0)
 const memPctNum = computed(() => (memTotal.value ? Math.min(100, (memUsed.value / memTotal.value) * 100) : 0))
-const memPctText = computed(() => (memTotal.value ? (memPctNum.value).toFixed(1) + '%' : '—'))
+const memPctText = computed(() => (memTotal.value ? fmtPct(memPctNum.value, 1) : '—'))
 const memLevel = computed(() => {
   const p = memPctNum.value
   if (p >= 95) return 'danger'
@@ -106,7 +106,7 @@ const memLevelClass = computed(() => (memLevel.value === 'danger' ? 'lv-danger' 
 const memBarClass = computed(() => (memLevel.value === 'danger' ? 'danger' : memLevel.value === 'warn' ? 'warn' : 'green'))
 
 const temp = computed(() => props.gpu.temp_c ?? null)
-const tempText = computed(() => (temp.value === null ? '—' : Math.round(temp.value)))
+const tempText = computed(() => fmtNum(temp.value, 0))
 const tempLevelClass = computed(() => {
   const t = temp.value
   if (t === null) return ''
@@ -119,22 +119,19 @@ const powerText = computed(() => {
   const p = asNum(props.gpu.power_w)
   const lim = asNum(props.gpu.power_limit_w)
   if (p === null) return '—'
-  return `${p.toFixed(1)}${lim !== null ? ' / ' + lim.toFixed(0) : ''}`
+  return `${fmtNum(p, 1)}${lim !== null ? ' / ' + fmtNum(lim, 0) : ''}`
 })
-const fanText = computed(() => (props.gpu.fan_pct === null || props.gpu.fan_pct === undefined ? '—' : Math.round(props.gpu.fan_pct) + '%'))
+const fanText = computed(() => fmtPct(props.gpu.fan_pct, 0))
 const clockText = computed(() => {
   const c = props.gpu.clock_mhz
   const mc = props.gpu.mem_clock_mhz
   if (!c && !mc) return '—'
-  return `${c ?? '—'} / ${mc ?? '—'} MHz`
+  return `${fmtNum(c, 0)} / ${fmtNum(mc, 0)} MHz`
 })
 
-const memUtilText = computed(() => {
-  const u = props.gpu.mem_util_pct
-  return u === null || u === undefined ? '—' : Math.round(u) + '%'
-})
+const memUtilText = computed(() => fmtPct(props.gpu.mem_util_pct, 0))
 const tempMem = computed(() => props.gpu.temp_mem_c ?? null)
-const tempMemText = computed(() => (tempMem.value === null ? '—' : Math.round(tempMem.value)))
+const tempMemText = computed(() => fmtNum(tempMem.value, 0))
 const eccText = computed(() => {
   const c = props.gpu.ecc_corrected
   const u = props.gpu.ecc_uncorrected
@@ -192,7 +189,7 @@ const levelClass = computed(() => (cardLevel.value === 'danger' ? 'card-danger' 
 .gpu { padding: 12px 14px; }
 .gpu-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
 .gpu-name { font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; }
-.gpu-icon { width: 18px; height: 18px; color: var(--cyan); filter: drop-shadow(0 0 4px rgba(0, 229, 255, 0.5)); flex: none; }
+.gpu-icon { width: 18px; height: 18px; color: var(--cyan); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--cyan) 50%, transparent)); flex: none; }
 .gpu-body { display: flex; gap: 14px; align-items: center; }
 .gauge-wrap { position: relative; width: 88px; height: 88px; flex: none; }
 .gauge { width: 100%; height: 100%; }
@@ -209,9 +206,16 @@ const levelClass = computed(() => (cardLevel.value === 'danger' ? 'card-danger' 
 .gpu-metrics { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .mem-label { display: flex; gap: 8px; margin-bottom: 4px; }
 .mem-label span:last-child { margin-left: auto; font-weight: 700; }
-.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 14px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 14px; }
+.grid3 .kv { min-width: 0; }
+.grid3 .kv .v { overflow-wrap: anywhere; }
 .grid3 .kv { padding: 1px 0; font-size: 11px; }
+.grid3 .kv .k { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .lv-green { color: var(--green); }
-.apps { border-top: 1px solid rgba(143, 163, 200, 0.1); padding-top: 6px; }
+.gauge-track { stroke: var(--track-bg); }
+.apps { border-top: 1px solid var(--hairline); padding-top: 6px; }
 .apps-title { margin-bottom: 2px; }
 </style>

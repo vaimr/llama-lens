@@ -41,7 +41,8 @@ export default {
   cpuPanel: {
     clock_speed: '主频',
     cores: '核心',
-    load: '负载均值'
+    load: '负载均值',
+    core_n: '核心 {n}'
   },
   diskPanel: {
     title: '磁盘',
@@ -162,7 +163,8 @@ export default {
     qualifier_window_log: '3 秒均值',
     qualifier_slots_scope: '{active}/{total} 个槽位运行中',
     qualifier_all_slots: '全部槽位',
-    sections: '分区'
+    sections: '分区',
+    mean: '均值',
   },
   llamaProcess: {
     title: 'llama-server 进程',
@@ -180,7 +182,10 @@ export default {
     not_found: '未找到 llama-server 进程',
     not_found_alt: '未找到 llama-server 进程（可能以其他名称运行）',
     peak: '峰值',
-    params_table: '参数表（{{count}}）'
+    params_table: '参数表（{{count}}）',
+    process_n: '进程 {n}',
+    tasks: '任务',
+    params_table_count: '参数表（{count}）'
   },
   llamaState: {
     log_live: '日志实时',
@@ -383,7 +388,8 @@ export default {
     no_data: '无数据',
     process: '进程',
     top_cpu: 'Top CPU',
-    top_memory: 'Top 内存'
+    top_memory: 'Top 内存',
+    top_n: 'Top {n}'
   },
   themeSwitcher: {
     label: '主题'
@@ -477,6 +483,137 @@ export default {
     prompt: '$ ',
     title: '终端',
     connected: '已连接',
-    disconnected: '已断开'
+    disconnected: '已断开',
+    logs: '日志'
+  },
+  ui: {
+    retry: '重试',
+    loading: '加载中…',
+    close: '关闭',
+    dismiss: '忽略',
+    simplified: '简化',
+    simplifiedOn: '简化模式',
+    simplifiedOff: '标准模式',
+    enable: '启用',
+    disabled: '已禁用',
+    unavailable: '不可用',
+    back_portal: '返回门户',
+    config_title: '连接主机',
+    config_help: '请将主机添加到 config/hosts.yaml 并重启面板。',
+    config_cta: '配置方法',
+    example_cmd: 'cp config/hosts.example.yaml config/hosts.yaml',
+    error_title: '出现错误',
+    error_desc: '此区域渲染失败，仪表板其余部分仍可使用。',
+    loading_panel: '正在加载仪表板…',
+    close_config: '关闭配置帮助'
+  },
+  fps: {
+    suggest: '检测到低帧率（{fps} FPS）。是否启用简化模式？',
+    enable: '启用简化模式'
+  },
+  freshness: {
+    live: '实时',
+    polling: '轮询',
+    polling_interval: '轮询 · {interval}',
+    stale: '过期',
+    updated_ago: '{age} 秒前更新',
+    never: '暂无数据'
+  },
+  status: {
+    online: '在线',
+    offline: '离线',
+    warning: '警告',
+    unknown: '未知'
+  },
+  source: {
+    ssh: 'SSH',
+    http: 'HTTP',
+    both: 'SSH + HTTP',
+    degraded: '降级',
+    live: '实时',
+    polling: '轮询 · {interval}',
+    stale: '过期',
+    label: '数据来源'
+  },
+  density: {
+    expand: '展开卡片',
+    collapse: '收起卡片',
+    compact: '紧凑',
+    expanded: '详细'
+  },
+  langSwitcher: {
+    label: '语言',
+    choose: '选择语言',
+    menu: '打开语言菜单'
+  },
+  themeMenu: {
+    menu: '打开主题菜单'
+  },
+  lifecycle: {
+    status_new: '新事件',
+    status_acknowledged: '已确认',
+    status_resolved: '已解决',
+    acknowledge: '确认',
+    acknowledged: '已确认',
+    start: '开始',
+    duration_label: '持续时间'
+  },
+  boundary: {
+    title: '出现错误',
+    desc: '此区域渲染失败，仪表板其余部分仍可使用。',
+    retry: '重试'
+  },
+  detailStates: {
+    loading: '正在加载主机数据…',
+    unknown_host: '未找到主机',
+    error: '加载主机数据失败',
+    retry: '重试',
+    back: '返回门户'
+  },
+  charts: {
+    window: '窗口 {window}',
+    summary: '{title}：最新 {latest}，平均 {avg}，最小 {min}，最大 {max}，趋势 {trend}',
+    trend_up: '上升',
+    trend_down: '下降',
+    trend_flat: '平稳',
+    no_data: '暂无数据',
+    recent_values: '最近数值',
+    time: '时间',
+    value: '数值',
+    series_gen: '生成速度',
+    series_prompt: '预填充速度',
+    series_ctx: '上下文使用量',
+    series_mtp: 'MTP 接受率',
+    series_gpu_util: 'GPU 利用率',
+    series_gpu_mem: 'GPU 显存',
+    series_gpu_temp: 'GPU 温度',
+    series_gpu_power: 'GPU 功耗',
+    series_cpu: 'CPU',
+    series_mem_used: '已用内存',
+    series_mem_cache: '缓存/缓冲区',
+    series_net_rx: '下行',
+    series_net_tx: '上行',
+    load_1m: '1分钟',
+    load_5m: '5分钟',
+    load_15m: '15分钟',
+    gpu_n: 'GPU{n}',
+    spark_summary: '{title} 最近 60 秒：最新 {latest}，平均 {avg}，最小 {min}，最大 {max}，趋势 {trend}',
+    gauge_summary: '{title}：当前 {value}{unit}'
+  },
+  slotA11y: {
+    prompt_tokens: '提示词 token',
+    slot: '槽位 {n}',
+    composition_label: '槽位 {n} 上下文构成：{summary}',
+    histogram_label: '槽位 {n} 按位置草稿接受率：{summary}',
+    position_value: '位置 {position}：{value}%'
+  },
+  units: {
+    tokens: 'tokens',
+    tok_s: 'tok/s',
+    t_s: 't/s',
+    percent: '{value}%',
+    load: '负载',
+    s: '秒',
+    ms: '毫秒'
   }
 }

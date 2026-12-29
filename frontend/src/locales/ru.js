@@ -41,7 +41,8 @@ export default {
   cpuPanel: {
     clock_speed: 'Частота',
     cores: 'Ядра',
-    load: 'Нагрузка'
+    load: 'Нагрузка',
+    core_n: 'Ядро {n}'
   },
   diskPanel: {
     title: 'Диск',
@@ -162,7 +163,8 @@ export default {
     qualifier_window_log: 'среднее 3 с',
     qualifier_slots_scope: '{active}/{total} слотов занято',
     qualifier_all_slots: 'все слоты',
-    sections: 'Разделы'
+    sections: 'Разделы',
+    mean: 'среднее',
   },
   llamaProcess: {
     title: 'Процесс llama-server',
@@ -180,7 +182,10 @@ export default {
     not_found: 'Процесс llama-server не найден',
     not_found_alt: 'Процесс не найден (возможно под другим именем)',
     peak: 'пик',
-    params_table: 'Таблица параметров ({{count}})'
+    params_table: 'Таблица параметров ({{count}})',
+    process_n: 'Процесс {n}',
+    tasks: 'Задачи',
+    params_table_count: 'Таблица параметров ({count})'
   },
   llamaState: {
     log_live: 'Лог: онлайн',
@@ -383,7 +388,8 @@ export default {
     no_data: 'Нет данных',
     process: 'Процесс',
     top_cpu: 'Top CPU',
-    top_memory: 'Top Memory'
+    top_memory: 'Top Memory',
+    top_n: 'Top {n}'
   },
   themeSwitcher: {
     label: 'Тема'
@@ -477,6 +483,137 @@ export default {
     prompt: '$ ',
     title: 'Терминал',
     connected: 'Подключён',
-    disconnected: 'Отключён'
+    disconnected: 'Отключён',
+    logs: 'журналы'
+  },
+  ui: {
+    retry: 'Повторить',
+    loading: 'Загрузка…',
+    close: 'Закрыть',
+    dismiss: 'Скрыть',
+    simplified: 'Упрощённый',
+    simplifiedOn: 'Упрощённый режим',
+    simplifiedOff: 'Обычный режим',
+    enable: 'Включить',
+    disabled: 'Недоступно',
+    unavailable: 'Нет данных',
+    back_portal: 'Назад к порталу',
+    config_title: 'Подключить хост',
+    config_help: 'Добавьте хосты в config/hosts.yaml и перезапустите панель.',
+    config_cta: 'Как настроить',
+    example_cmd: 'cp config/hosts.example.yaml config/hosts.yaml',
+    error_title: 'Что-то пошло не так',
+    error_desc: 'Этот раздел не удалось отобразить. Остальная панель доступна.',
+    loading_panel: 'Загрузка панели…',
+    close_config: 'Закрыть справку по настройке'
+  },
+  fps: {
+    suggest: 'Обнаружена низкая частота кадров ({fps} FPS). Включить упрощённый режим?',
+    enable: 'Включить упрощённый режим'
+  },
+  freshness: {
+    live: 'Онлайн',
+    polling: 'Опрос',
+    polling_interval: 'Опрос · {interval}',
+    stale: 'Устарело',
+    updated_ago: 'обновлено {age} с назад',
+    never: 'данных пока нет'
+  },
+  status: {
+    online: 'Онлайн',
+    offline: 'Не в сети',
+    warning: 'Предупреждение',
+    unknown: 'Неизвестно'
+  },
+  source: {
+    ssh: 'SSH',
+    http: 'HTTP',
+    both: 'SSH + HTTP',
+    degraded: 'деградация',
+    live: 'онлайн',
+    polling: 'опрос · {interval}',
+    stale: 'устарело',
+    label: 'Источник данных'
+  },
+  density: {
+    expand: 'Развернуть карточку',
+    collapse: 'Свернуть карточку',
+    compact: 'Компактно',
+    expanded: 'Подробно'
+  },
+  langSwitcher: {
+    label: 'Язык',
+    choose: 'Выберите язык',
+    menu: 'Открыть меню языка'
+  },
+  themeMenu: {
+    menu: 'Открыть меню темы'
+  },
+  lifecycle: {
+    status_new: 'Новое',
+    status_acknowledged: 'Подтверждено',
+    status_resolved: 'Решено',
+    acknowledge: 'Подтвердить',
+    acknowledged: 'Подтверждено',
+    start: 'Начало',
+    duration_label: 'Длительность'
+  },
+  boundary: {
+    title: 'Что-то пошло не так',
+    desc: 'Этот раздел не удалось отобразить. Остальная панель доступна.',
+    retry: 'Повторить'
+  },
+  detailStates: {
+    loading: 'Загрузка данных хоста…',
+    unknown_host: 'Хост не найден',
+    error: 'Не удалось загрузить данные хоста',
+    retry: 'Повторить',
+    back: 'Назад к порталу'
+  },
+  charts: {
+    window: 'окно {window}',
+    summary: '{title}: последнее {latest}, среднее {avg}, минимум {min}, максимум {max}, тренд {trend}',
+    trend_up: 'рост',
+    trend_down: 'спад',
+    trend_flat: 'без изменений',
+    no_data: 'Нет данных',
+    recent_values: 'Последние значения',
+    time: 'Время',
+    value: 'Значение',
+    series_gen: 'Скорость генерации',
+    series_prompt: 'Скорость промпта',
+    series_ctx: 'Использование контекста',
+    series_mtp: 'Принятие MTP',
+    series_gpu_util: 'Загрузка GPU',
+    series_gpu_mem: 'Память GPU',
+    series_gpu_temp: 'Температура GPU',
+    series_gpu_power: 'Мощность GPU',
+    series_cpu: 'CPU',
+    series_mem_used: 'Используемая память',
+    series_mem_cache: 'Кэш/буферы',
+    series_net_rx: 'Входящий трафик',
+    series_net_tx: 'Исходящий трафик',
+    load_1m: '1м',
+    load_5m: '5м',
+    load_15m: '15м',
+    gpu_n: 'GPU{n}',
+    spark_summary: '{title} за последние 60 секунд: последнее {latest}, среднее {avg}, минимум {min}, максимум {max}, тренд {trend}',
+    gauge_summary: '{title}: текущее значение {value}{unit}'
+  },
+  slotA11y: {
+    prompt_tokens: 'Токены промпта',
+    slot: 'Слот {n}',
+    composition_label: 'Состав контекста слота {n}: {summary}',
+    histogram_label: 'Принятие черновика по позициям слота {n}: {summary}',
+    position_value: 'позиция {position}: {value}%'
+  },
+  units: {
+    tokens: 'токенов',
+    tok_s: 'ток/с',
+    t_s: 'т/с',
+    percent: '{value}%',
+    load: 'нагрузка',
+    s: 'с',
+    ms: 'мс'
   }
 }

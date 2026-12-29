@@ -18,8 +18,18 @@ var DefaultThresholds = map[string][2]float64{
 
 var InvertedMetrics = map[string]bool{"mtp": true}
 
-// EvaluateAlerts 每次快照生成时评估，产出 alerts[]（与面板 alerts.evaluate_alerts 一致）。
+// EvaluateAlerts 每次快照生成时评估，产出 alerts[]（与面板 alerts.evaluate_alerts 一致），
+// 使用内置默认阈值（DefaultThresholds/InvertedMetrics）。
 func EvaluateAlerts(llama LlamaAPI, host HostMetrics, logst LogState) []Alert {
+	return EvaluateAlertsWith(DefaultThresholdConfig(), llama, host, logst)
+}
+
+// EvaluateAlertsWith 使用给定阈值配置（面板解析结果或默认值）评估告警。
+// nil 字段回退内置默认；某指标在阈值表中缺失时跳过该指标（与面板
+// thresholds.get(key) or {} → None → 不检查 的行为一致）。
+func EvaluateAlertsWith(thr ThresholdConfig, llama LlamaAPI, host HostMetrics, logst LogState) []Alert {
+	thr = thr.normalized()
+	thresholds, inverted := thr.Thresholds, thr.Inverted
 	var alerts []Alert
 
 	add := func(metric, level string, value, threshold float64) {
@@ -29,13 +39,18 @@ func EvaluateAlerts(llama LlamaAPI, host HostMetrics, logst LogState) []Alert {
 		if value == nil {
 			return
 		}
-		t := DefaultThresholds[key]
+		t, ok := thresholds[key]
+		if !ok {
+			return
+		}
 		warn, danger := t[0], t[1]
 		v := *value
-		if InvertedMetrics[key] {
+		if inverted[key] {
+			// inverted（低于阈值告警）：低于 danger → danger；达到/低于 warn → warn
+			//（边界含等号，与共享 fixture thresholds_parity.json 的期望一致）。
 			if v < danger {
 				add(metric, "danger", v, danger)
-			} else if v < warn {
+			} else if v <= warn {
 				add(metric, "warn", v, warn)
 			}
 		} else {

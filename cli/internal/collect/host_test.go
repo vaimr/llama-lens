@@ -81,11 +81,21 @@ func writeProc(t *testing.T, dir, pid, comm, cmdline string) {
 	}
 }
 
+// firstPIDIn 返回 findPIDsIn 的首个匹配 PID（无匹配返回 0），保持旧 findPIDIn 语义。
+func firstPIDIn(t *testing.T, name, dir string) int {
+	t.Helper()
+	pids := findPIDsIn(name, dir)
+	if len(pids) == 0 {
+		return 0
+	}
+	return pids[0]
+}
+
 func TestFindPIDCommExact(t *testing.T) {
 	dir := t.TempDir()
 	writeProc(t, dir, "123", "llama-server\n", "/usr/bin/llama-server\x00--model\x00x")
 	writeProc(t, dir, "456", "bash\n", "/bin/bash")
-	if got := findPIDIn("llama-server", dir); got != 123 {
+	if got := firstPIDIn(t, "llama-server", dir); got != 123 {
 		t.Fatalf("期望 123，实际 %d", got)
 	}
 }
@@ -94,11 +104,11 @@ func TestFindPIDCmdlineFallback(t *testing.T) {
 	// comm 被内核截断到 15 字符：全名只能靠 cmdline argv[0] basename 匹配
 	dir := t.TempDir()
 	writeProc(t, dir, "123", "llama-cpp-turbo\n", "/home/wx/build/bin/llama-cpp-turboquant\x00--model\x00x")
-	if got := findPIDIn("llama-cpp-turboquant", dir); got != 123 {
+	if got := firstPIDIn(t, "llama-cpp-turboquant", dir); got != 123 {
 		t.Fatalf("全名 cmdline 回退期望 123，实际 %d", got)
 	}
 	// 截断名仍走 comm 精确匹配（pass 1 优先）
-	if got := findPIDIn("llama-cpp-turbo", dir); got != 123 {
+	if got := firstPIDIn(t, "llama-cpp-turbo", dir); got != 123 {
 		t.Fatalf("截断名 comm 匹配期望 123，实际 %d", got)
 	}
 }
@@ -107,7 +117,7 @@ func TestFindPIDNotFound(t *testing.T) {
 	dir := t.TempDir()
 	writeProc(t, dir, "1", "kthreadd\n", "") // 内核线程：cmdline 为空
 	writeProc(t, dir, "2", "bash\n", "/bin/bash")
-	if got := findPIDIn("llama-server", dir); got != 0 {
+	if got := firstPIDIn(t, "llama-server", dir); got != 0 {
 		t.Fatalf("期望 0，实际 %d", got)
 	}
 }

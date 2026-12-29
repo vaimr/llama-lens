@@ -16,12 +16,13 @@ html[data-theme='terminal'] {
   --amber: #e5c07b;
   --red: #e06c75;
   --text: #c8c8cc;
-  --text-dim: #787880;
-  --text-faint: #48484e;
+  --text-dim: #8a8a94;
+  --text-faint: #8a8a94;
   --grid-line: transparent;
   --chart-grid: rgba(120, 120, 128, 0.14);
   --chrome-top: 38px;
   --term-titlebar: #18181c;
+  --term-border: #000000;
   --term-line: #242428;
   --term-dash: repeating-linear-gradient(90deg, var(--term-line) 0 6px, transparent 6px 9px);
   --term-inset: #0a0a0c;
@@ -30,6 +31,10 @@ html[data-theme='terminal'] {
   --bar-green: #a8c890;
   --bar-amber: #e8d090;
   --bar-red: #e07d85;
+  --scanline: rgba(255, 255, 255, 0.012);
+  --selection-bg: #2d4a75;
+  --selection-fg: #ffffff;
+  --scrollbar-thumb: #303036;
 }
 
 /* ---------------- 全局：等宽字体 + 纯黑背景 + 扫描线 ---------------- */
@@ -51,8 +56,8 @@ html[data-theme='terminal'] body::after {
   z-index: 9998;
   background: repeating-linear-gradient(
     0deg,
-    rgba(255, 255, 255, 0.012) 0px,
-    rgba(255, 255, 255, 0.012) 1px,
+    var(--scanline) 0px,
+    var(--scanline) 1px,
     transparent 1px,
     transparent 3px
   );
@@ -62,17 +67,17 @@ html[data-theme='terminal'] body::after {
 html[data-theme='terminal'] #app { padding-bottom: 26px; }
 
 /* 终端式选区（iTerm2 风格蓝灰） */
-html[data-theme='terminal'] ::selection { background: #2d4a75; color: #fff; }
+html[data-theme='terminal'] ::selection { background: var(--selection-bg); color: var(--selection-fg); }
 
 /* 终端式滚动条 */
 html[data-theme='terminal'] ::-webkit-scrollbar { width: 10px; height: 10px; }
 html[data-theme='terminal'] ::-webkit-scrollbar-track { background: var(--bg); }
 html[data-theme='terminal'] ::-webkit-scrollbar-thumb {
-  background: #303036;
+  background: var(--scrollbar-thumb);
   border-radius: 0;
   border: 2px solid var(--bg);
 }
-html[data-theme='terminal'] ::-webkit-scrollbar-thumb:hover { background: #48484e; }
+html[data-theme='terminal'] ::-webkit-scrollbar-thumb:hover { background: var(--text-faint); }
 
 /* ---------------- 卡片：去玻璃、去圆角、去辉光 ---------------- */
 html[data-theme='terminal'] .glass {
@@ -115,8 +120,8 @@ html[data-theme='terminal'] .bar > i {
   border-radius: 0;
   box-shadow: none;
   background: var(--bar-green);
-  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px);
-  mask-image: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px);
+  -webkit-mask-image: repeating-linear-gradient(90deg, var(--mask-opaque) 0 8px, transparent 8px 10px);
+  mask-image: repeating-linear-gradient(90deg, var(--mask-opaque) 0 8px, transparent 8px 10px);
 }
 html[data-theme='terminal'] .bar > i.warn { background: var(--bar-amber); }
 html[data-theme='terminal'] .bar > i.danger { background: var(--bar-red); }
@@ -153,7 +158,7 @@ html[data-theme='terminal'] .grid { gap: 12px; padding: 14px 24px; }
 /* ---------------- 表格 ---------------- */
 html[data-theme='terminal'] .tbl th {
   border-bottom: none;
-  background-color: rgba(120, 120, 128, 0.12);
+  background-color: color-mix(in srgb, var(--text-dim) 12%, transparent);
   background-image: var(--term-dash);
   background-size: 100% 1px;
   background-position: left bottom;
@@ -168,15 +173,15 @@ html[data-theme='terminal'] .skeleton {
   border-radius: 0;
   background: linear-gradient(
     90deg,
-    rgba(139, 144, 156, 0.05) 25%,
-    rgba(139, 144, 156, 0.12) 50%,
-    rgba(139, 144, 156, 0.05) 75%
+    color-mix(in srgb, var(--text-dim) 5%, transparent) 25%,
+    color-mix(in srgb, var(--text-dim) 12%, transparent) 50%,
+    color-mix(in srgb, var(--text-dim) 5%, transparent) 75%
   );
   background-size: 200% 100%;
 }
 
 /* ---------------- 暂停水印 ---------------- */
-html[data-theme='terminal'] .paused-watermark span { color: rgba(139, 144, 156, 0.12); }
+html[data-theme='terminal'] .paused-watermark span { color: color-mix(in srgb, var(--text-dim) 12%, transparent); }
 
 /* ---------------- 顶栏（BrandBar / TopBar）：扁平终端标题条（实底，滚动内容不透出） ---------------- */
 html[data-theme='terminal'] .brandbar,
@@ -247,8 +252,8 @@ html[data-theme='terminal'] .core-bar { background: var(--term-track); border-ra
 html[data-theme='terminal'] .core-bar i {
   border-radius: 0;
   box-shadow: none;
-  -webkit-mask-image: repeating-linear-gradient(0deg, #000 0 8px, transparent 8px 10px);
-  mask-image: repeating-linear-gradient(0deg, #000 0 8px, transparent 8px 10px);
+  -webkit-mask-image: repeating-linear-gradient(0deg, var(--mask-opaque) 0 8px, transparent 8px 10px);
+  mask-image: repeating-linear-gradient(0deg, var(--mask-opaque) 0 8px, transparent 8px 10px);
 }
 html[data-theme='terminal'] .core-bar i.warn { box-shadow: none; }
 html[data-theme='terminal'] .core-bar i.danger { box-shadow: none; }
@@ -256,14 +261,14 @@ html[data-theme='terminal'] .core-bar i.danger { box-shadow: none; }
 /* ---------------- MemPanel ---------------- */
 html[data-theme='terminal'] .stack-bar { background: var(--term-track); border-radius: 0; }
 html[data-theme='terminal'] .stack-bar i {
-  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px);
-  mask-image: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px);
+  -webkit-mask-image: repeating-linear-gradient(90deg, var(--mask-opaque) 0 8px, transparent 8px 10px);
+  mask-image: repeating-linear-gradient(90deg, var(--mask-opaque) 0 8px, transparent 8px 10px);
 }
 html[data-theme='terminal'] .stack-bar .used { box-shadow: none; }
 html[data-theme='terminal'] .legend .sw { border-radius: 0; }
-html[data-theme='terminal'] .legend .sw.free { background: rgba(120, 120, 128, 0.25); }
-html[data-theme='terminal'] .stack-bar .cache { background: rgba(152, 195, 121, 0.55); }
-html[data-theme='terminal'] .legend .sw.cache { background: rgba(152, 195, 121, 0.55); }
+html[data-theme='terminal'] .legend .sw.free { background: color-mix(in srgb, var(--text-dim) 25%, transparent); }
+html[data-theme='terminal'] .stack-bar .cache { background: color-mix(in srgb, var(--green) 55%, transparent); }
+html[data-theme='terminal'] .legend .sw.cache { background: color-mix(in srgb, var(--green) 55%, transparent); }
 
 /* ---------------- LlamaStateCard ---------------- */
 html[data-theme='terminal'] .state-card.active {
@@ -273,7 +278,7 @@ html[data-theme='terminal'] .state-card.active {
 html[data-theme='terminal'] .lv-cyan { text-shadow: none; }
 html[data-theme='terminal'] .lv-green { text-shadow: none; }
 html[data-theme='terminal'] .stat3 .stat {
-  background: rgba(120, 120, 128, 0.06);
+  background: color-mix(in srgb, var(--text-dim) 6%, transparent);
   border-color: var(--term-line);
   border-radius: 0;
 }
@@ -306,12 +311,12 @@ html[data-theme='terminal'] .feed-box {
   border-radius: 0;
 }
 html[data-theme='terminal'] .new-btn {
-  background: rgba(152, 195, 121, 0.12);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
   color: var(--green);
-  border-color: rgba(152, 195, 121, 0.4);
+  border-color: color-mix(in srgb, var(--green) 40%, transparent);
   border-radius: 0;
 }
-html[data-theme='terminal'] .new-btn:hover { background: rgba(152, 195, 121, 0.2); }
+html[data-theme='terminal'] .new-btn:hover { background: color-mix(in srgb, var(--green) 20%, transparent); }
 
 /* ---------------- LlamaProcessCard ---------------- */
 html[data-theme='terminal'] .service {
@@ -331,14 +336,14 @@ html[data-theme='terminal'] .tag {
   border-color: var(--term-line);
   border-radius: 0;
 }
-html[data-theme='terminal'] .tag.on { border-color: rgba(152, 195, 121, 0.4); background: rgba(152, 195, 121, 0.07); }
+html[data-theme='terminal'] .tag.on { border-color: color-mix(in srgb, var(--green) 40%, transparent); background: color-mix(in srgb, var(--green) 7%, transparent); }
 
 /* ---------------- 趋势区（HostDetailView） ---------------- */
 html[data-theme='terminal'] .win-switch button { border-radius: 0; }
 html[data-theme='terminal'] .win-switch button.on {
   color: var(--green);
-  border-color: rgba(152, 195, 121, 0.5);
-  background: rgba(152, 195, 121, 0.08);
+  border-color: color-mix(in srgb, var(--green) 50%, transparent);
+  background: color-mix(in srgb, var(--green) 8%, transparent);
 }
 html[data-theme='terminal'] .trend-group {
   border-bottom: none;

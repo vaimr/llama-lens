@@ -3,6 +3,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from .config import INVERTED_METRICS
 from .monitor import MonitorRegistry
 
 router = APIRouter(prefix="/api")
@@ -57,6 +58,23 @@ async def host_history(request: Request, host_id: str,
 async def host_events(request: Request, host_id: str,
                       limit: int = Query(default=50, ge=1, le=200)):
     return _monitor(request, host_id).events_list(limit)
+
+
+@router.get("/thresholds")
+async def thresholds(request: Request):
+    """Additive (task 10.2): резолвнутые пороги каждого хоста + инвертные метрики.
+
+    Читает monitor.cfg.thresholds (глобальный дефолт → глобальный оверрайд →
+    per-host оверрайд) и config.INVERTED_METRICS.
+    """
+    reg = _registry(request)
+    hosts = {}
+    for hid, m in reg.monitors.items():
+        hosts[hid] = {
+            "thresholds": m.resolved_thresholds(),
+            "inverted_metrics": sorted(INVERTED_METRICS),
+        }
+    return {"hosts": hosts}
 
 
 # ---------------------------------------------------------------------------
