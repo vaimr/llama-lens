@@ -123,6 +123,7 @@ export default {
   },
   hostDetail: {
     unreachable: 'Хост недоступен (llama офлайн + SSH отключён)',
+    unreachable_gufo: 'Хост недоступен (gufo офлайн + SSH отключён)',
     overview: 'Обзор',
     gen_speed: 'Скорость генерации',
     prompt_speed: 'Скорость префилла',
@@ -385,6 +386,7 @@ export default {
     context: 'Контекст',
     memory: 'ОЗУ',
     llama_offline: 'llama офлайн',
+    gufo_offline: 'gufo офлайн',
     ssh_disconnected: 'SSH отключён',
     online: 'Онлайн',
     realtime: 'Реальное время',
@@ -434,6 +436,7 @@ export default {
     mem: 'ОЗУ',
     ssh_disconnected: 'SSH отключён',
     llama_offline: 'Llama офлайн',
+    gufo_offline: 'gufo офлайн',
     prefill: 'преф.'
   },
   stats: {

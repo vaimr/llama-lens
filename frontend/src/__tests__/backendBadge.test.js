@@ -84,6 +84,47 @@ describe('backend badge (task 5.1: gufo added, existing unchanged)', () => {
     top.unmount()
   })
 
+  it('names the offline status by engine: gufo hosts read "gufo offline"', async () => {
+    const topG = mount(TopBar, {
+      props: { hostName: 'x', llamaOnline: false, sshOk: true, stats: null, backendType: 'gufo' },
+      global: { stubs: { 'router-link': RouterLinkStub } }
+    })
+    expect(badgeTexts(topG)).toContain(LOCALES.en.topBar.gufo_offline)
+    expect(badgeTexts(topG)).not.toContain('llama offline')
+    topG.unmount()
+    // llama.cpp/basalt keep the legacy wording
+    for (const bt of ['llamacpp', 'basalt']) {
+      const top = mount(TopBar, {
+        props: { hostName: 'x', llamaOnline: false, sshOk: true, stats: null, backendType: bt },
+        global: { stubs: { 'router-link': RouterLinkStub } }
+      })
+      expect(badgeTexts(top)).toContain(LOCALES.en.topBar.llama_offline)
+      top.unmount()
+    }
+    // portal card (expanded row) follows the same rule
+    const mkCard = (bt) => {
+      localStorage.setItem('llamalens.portal.density', 'compact')
+      return mount(HostCard, {
+        props: {
+          host: {
+            id: 'box1', name: 'n', online: false, ssh_ok: true, alerts_count: 0, alerts: [],
+            model_name: '', gen_speed_tps: 0, prompt_speed_tps: 0, speed_spark: [], gpus: [],
+            cpu_pct: null, mem_pct: null, backend_type: bt
+          }
+        },
+        global: { stubs: { 'router-link': RouterLinkStub } }
+      })
+    }
+    const card = mkCard('gufo')
+    await card.find('.density-toggle').trigger('click')
+    expect(card.find('.lv-danger').text()).toBe(LOCALES.en.hostCard.gufo_offline)
+    card.unmount()
+    const cardL = mkCard('llamacpp')
+    await cardL.find('.density-toggle').trigger('click')
+    expect(cardL.find('.lv-danger').text()).toBe(LOCALES.en.hostCard.llama_offline)
+    cardL.unmount()
+  })
+
   it('localizes the gufo badge in en/ru/zh (engine name untranslated)', async () => {
     for (const loc of ['en', 'ru', 'zh']) {
       setLocale(loc)

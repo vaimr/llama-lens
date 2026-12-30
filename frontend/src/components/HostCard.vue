@@ -66,7 +66,7 @@
       <span>{{ t('hostCard.cpu') }} <b :class="valCls('cpu', host.cpu_pct)">{{ host.cpu_pct === null ? '—' : Math.round(host.cpu_pct) + '%' }}</b></span>
       <span>{{ t('hostCard.mem') }} <b :class="valCls('mem', host.mem_pct)">{{ host.mem_pct === null ? '—' : Math.round(host.mem_pct) + '%' }}</b></span>
       <span v-if="!host.ssh_ok" class="lv-warn">{{ t('hostCard.ssh_disconnected') }}</span>
-      <span v-if="!host.online" class="lv-danger">{{ t('hostCard.llama_offline') }}</span>
+      <span v-if="!host.online" class="lv-danger">{{ t(host.backend_type === 'gufo' ? 'hostCard.gufo_offline' : 'hostCard.llama_offline') }}</span>
     </div>
   </router-link>
 </template>

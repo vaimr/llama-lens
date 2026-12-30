@@ -123,6 +123,8 @@ export default {
   },
   hostDetail: {
     unreachable: 'Host unreachable (llama offline + SSH disconnected)',
+    unreachable_gufo: 'Host unreachable (gufo offline + SSH disconnected)',
+    unreachable_gufo: 'Host unreachable (gufo offline + SSH disconnected)',
     overview: 'Live Overview',
     gen_speed: 'Token Generation Speed',
     prompt_speed: 'Prefill Speed',
@@ -385,6 +387,7 @@ export default {
     context: 'Context',
     memory: 'Memory',
     llama_offline: 'llama offline',
+    gufo_offline: 'gufo offline',
     ssh_disconnected: 'SSH disconnected',
     online: 'Online',
     realtime: 'Real-time',
@@ -434,6 +437,7 @@ export default {
     mem: 'MEM',
     ssh_disconnected: 'SSH disconnected',
     llama_offline: 'Llama offline',
+    gufo_offline: 'gufo offline',
     prefill: 'prefill'
   },
   stats: {

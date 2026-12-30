@@ -123,6 +123,7 @@ export default {
   },
   hostDetail: {
     unreachable: '主机不可达（llama 离线 + SSH 断开）',
+    unreachable_gufo: '主机不可达（gufo 离线 + SSH 断开）',
     overview: '实时总览',
     gen_speed: 'Token 生成速度',
     prompt_speed: '预填充速度',
@@ -385,6 +386,7 @@ export default {
     context: '上下文',
     memory: '内存',
     llama_offline: 'llama 离线',
+    gufo_offline: 'gufo 离线',
     ssh_disconnected: 'SSH 断开',
     online: '在线',
     realtime: '实时',
@@ -434,6 +436,7 @@ export default {
     mem: '内存',
     ssh_disconnected: 'SSH已断开',
     llama_offline: 'Llama离线',
+    gufo_offline: 'gufo 离线',
     prefill: '预填充'
   },
   stats: {

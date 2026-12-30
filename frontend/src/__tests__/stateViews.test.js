@@ -232,6 +232,20 @@ describe('HostDetailView data states (tasks 5.3/5.4)', () => {
     wrapper.unmount()
   })
 
+  it('names the unreachable banner by engine for offline gufo hosts', () => {
+    const mk = (backendType) => {
+      const llama = { ...SNAP.llama, online: false }
+      if (backendType) llama.backend_type = backendType
+      return { ...SNAP, llama, host_metrics: { ...SNAP.host_metrics, reachable: false } }
+    }
+    const g = mountDetail(hostStreamState({ status: ref('ready'), snapshot: ref(mk('gufo')) }))
+    expect(g.find('.banner-danger').text()).toBe('Host unreachable (gufo offline + SSH disconnected)')
+    g.unmount()
+    const l = mountDetail(hostStreamState({ status: ref('ready'), snapshot: ref(mk('llamacpp')) }))
+    expect(l.find('.banner-danger').text()).toBe('Host unreachable (llama offline + SSH disconnected)')
+    l.unmount()
+  })
+
   it('names the trend engine group per backend type (task 5.4)', () => {
     const cases = [
       ['llamacpp', 'llama'],

@@ -46,7 +46,7 @@
       <LanguageSwitcher />
       <ThemeSwitcher />
       <span v-if="backendLabel" class="badge dim small">{{ backendLabel }}</span>
-      <span v-if="!llamaOnline" class="badge danger">{{ t('topBar.llama_offline') }}</span>
+      <span v-if="!llamaOnline" class="badge danger">{{ t(offlineLabelKey) }}</span>
       <span v-else-if="!sshOk" class="badge warn">{{ t('topBar.ssh_disconnected') }}</span>
       <span v-else class="badge ok">{{ t('topBar.online') }}</span>
       <LiveClock />
@@ -117,9 +117,12 @@ const genText = computed(() => {
   const g = num(s.gen)
   return g === null || g <= 0 ? '—' : `${fmtRate(g)} ${t('units.t_s')}`
 })
+// offline 文案按引擎命名（gufo 主机显示 "gufo offline"；llama.cpp/basalt 不变）
+const offlineLabelKey = computed(() =>
+  props.backendType === 'gufo' ? 'topBar.gufo_offline' : 'topBar.llama_offline')
 const genTip = computed(() => {
   const s = st.value
-  if (!s.online) return t('topBar.llama_offline')
+  if (!s.online) return t(offlineLabelKey.value)
   return `${t('topBar.speed')} ${fmtRate(num(s.gen) || 0)} ${t('units.t_s')} · ${t('topBar.prefill')} ${fmtRate(num(s.prompt) || 0)} ${t('units.t_s')} · ${t('topBar.source')} ${s.speedSource || '—'}`
 })
 const genLevel = computed(() => (st.value.online ? 'normal' : 'off'))

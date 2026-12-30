@@ -22,7 +22,7 @@
       @retry="retry"
     />
 
-    <div v-if="!llamaOnline && !sshOk" class="banner-danger">{{ t('hostDetail.unreachable') }}</div>
+    <div v-if="!llamaOnline && !sshOk" class="banner-danger">{{ t(backendType === 'gufo' ? 'hostDetail.unreachable_gufo' : 'hostDetail.unreachable') }}</div>
     <div v-if="snap && error" class="banner-warn" role="status" data-error="detail">
       <span class="banner-warn-text">{{ t('ui.error_title') }} · {{ error }}</span>
       <button type="button" class="banner-retry" @click="retry">{{ t('ui.retry') }}</button>

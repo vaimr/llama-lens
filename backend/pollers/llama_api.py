@@ -126,21 +126,18 @@ def _curate_gufo_telemetry(
     if pre is not None:
         out["preemptions"] = int(pre)
 
-    finished: Dict[str, int] = {}
-    for labels, v in families.get("gufo_request_success_total") or []:
-        reason = labels.get("finished_reason")
-        if reason is None:
-            continue
-        finished[reason] = finished.get(reason, 0) + int(v)
+    # reason → count (сэмплы без finished_reason пропускаются)
+    finished = {reason: int(v) for reason, v in
+                _prom.by_label(families, "gufo_request_success_total",
+                               "finished_reason").items()}
     if finished:
         out["finished"] = finished
 
     latency: Dict[str, float] = {}
     for key, base in _GUFO_LATENCY_FAMILIES:
-        s = _prom_value(families, base + "_sum")
-        c = _prom_value(families, base + "_count")
-        if s is not None and c is not None and c > 0:
-            latency[key] = s / c
+        m = _prom.mean(families, base)   # = <base>_sum / <base>_count (count>0)
+        if m is not None:
+            latency[key] = m
     if latency:
         out["latency"] = latency
 
