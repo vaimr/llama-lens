@@ -147,6 +147,134 @@ describe('basalt engine/telemetry panel', () => {
   })
 })
 
+// add-gufo-support task 5.3: gufo telemetry namespace rendered through the
+// same stat-card idioms, per-block presence gating, explicit-empty queue rule.
+const GUFO_TELEMETRY = {
+  gufo: {
+    spec: { rounds: 349, proposed: 1105, accepted: 999 },
+    prefix_cache: { queries: 12345, hits: 6789 },
+    kv_usage: 0.17,
+    requests: { processing: 0, deferred: 0 },
+    n_tokens_max: 144436,
+    device_lost: 0,
+    preemptions: 0,
+    finished: { stop: 46, length: 1 },
+    latency: { ttft_s: 1.83, itl_s: 0.043, e2e_s: 24.7, queue_s: 0.11 },
+    totals: { prompt: 146634, cached: 4796841, predicted: 24863 }
+  }
+}
+
+describe('gufo engine/telemetry panel (task 5.3)', () => {
+  afterEach(() => setLocale('en'))
+
+  it('renders queue, kv, prefix cache, latency, health, totals and spec blocks', () => {
+    const wrapper = mount(EngineTelemetryPanel, {
+      props: { status: {}, telemetry: GUFO_TELEMETRY }
+    })
+    expect(wrapper.find('.engine').exists()).toBe(true)
+    const text = wrapper.text()
+    // queue: zero depth → explicit empty value, not hidden
+    expect(text).toContain('Queue is empty')
+    // KV usage as %
+    expect(text).toContain('17.0%')
+    // prefix cache: hit rate + raw counts as detail
+    expect(text).toContain('Prefix Cache')
+    expect(text).toContain('55.0%')
+    expect(text).toContain('12,345')
+    expect(text).toContain('6,789')
+    // latency means in seconds
+    expect(text).toContain('Latency')
+    expect(text).toContain('1.83 s')
+    expect(text).toContain('0.04 s')
+    expect(text).toContain('24.7 s')
+    expect(text).toContain('0.11 s')
+    // health counters (0 is real data)
+    expect(text).toContain('Health')
+    expect(text).toContain('Device Losses')
+    expect(text).toContain('preemptions')
+    // token totals with locale grouping
+    expect(text).toContain('Totals Since Start')
+    expect(text).toContain('146,634')
+    expect(text).toContain('4,796,841')
+    expect(text).toContain('24,863')
+    // spec-decode counters
+    expect(text).toContain('Speculative Decoding')
+    expect(text).toContain('349')
+    expect(text).toContain('1,105')
+    expect(text).toContain('999')
+    // no raw translation keys leak into the UI
+    expect(text).not.toContain('enginePanel.')
+  })
+
+  it('shows queue depth counts when the queue is not empty', () => {
+    const wrapper = mount(EngineTelemetryPanel, {
+      props: { status: {}, telemetry: { gufo: { requests: { processing: 2, deferred: 1 } } } }
+    })
+    const text = wrapper.text()
+    expect(text).toContain('processing')
+    expect(text).toContain('deferred')
+    expect(text).not.toContain('Queue is empty')
+  })
+
+  it('hides absent blocks on partial telemetry (queue + kv only)', () => {
+    const wrapper = mount(EngineTelemetryPanel, {
+      props: {
+        status: {},
+        telemetry: { gufo: { requests: { processing: 0, deferred: 0 }, kv_usage: 0.17 } }
+      }
+    })
+    const text = wrapper.text()
+    expect(text).toContain('Queue is empty')
+    expect(text).toContain('17.0%')
+    expect(text).not.toContain('Latency')
+    expect(text).not.toContain('Prefix Cache')
+    expect(text).not.toContain('Health')
+    expect(text).not.toContain('Speculative Decoding')
+    expect(text).not.toContain('Totals Since Start')
+  })
+
+  it('hides the latency block only when other groups are present', () => {
+    const wrapper = mount(EngineTelemetryPanel, {
+      props: {
+        status: {},
+        telemetry: { gufo: { latency: { ttft_s: 1.83 }, totals: { prompt: 10 } } }
+      }
+    })
+    const text = wrapper.text()
+    expect(text).toContain('Latency')
+    expect(text).toContain('1.83 s')
+    expect(text).toContain('10')
+  })
+
+  it('hides the whole section when telemetry is empty', () => {
+    const hidden = mount(EngineTelemetryPanel, {
+      props: { status: {}, telemetry: {} }
+    })
+    expect(hidden.find('.engine').exists()).toBe(false)
+    const emptyGufo = mount(EngineTelemetryPanel, {
+      props: { status: {}, telemetry: { gufo: {} } }
+    })
+    expect(emptyGufo.find('.engine').exists()).toBe(false)
+  })
+
+  it('localizes gufo group titles in ru/zh', async () => {
+    setLocale('ru')
+    const ru = mount(EngineTelemetryPanel, {
+      props: { status: {}, telemetry: GUFO_TELEMETRY }
+    })
+    expect(ru.text()).toContain('Кэш префиксов')
+    expect(ru.text()).toContain('Задержки')
+    ru.unmount()
+    setLocale('zh')
+    const zh = mount(EngineTelemetryPanel, {
+      props: { status: {}, telemetry: GUFO_TELEMETRY }
+    })
+    expect(zh.text()).toContain('前缀缓存')
+    expect(zh.text()).toContain('投机解码')
+    zh.unmount()
+  })
+})
+
 describe('model card backend capability enrichment', () => {
   afterEach(() => setLocale('en'))
 

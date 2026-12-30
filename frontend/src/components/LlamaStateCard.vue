@@ -172,7 +172,10 @@ const logAvailable = computed(() => !!(props.log && props.log.available))
 const sourceKind = computed(() => dataSourceKind({
   logAvailable: logAvailable.value,
   backendType: props.backendType,
-  speedSource: props.speedSource
+  speedSource: props.speedSource,
+  // gufo hosts: the backend marks API-synthesized log state additively
+  // (llama.log.synthesized); absent for basalt/llama.cpp and real log lines.
+  logSynthesized: !!(props.log && props.log.synthesized === true)
 }))
 const sourceLabel = computed(() => {
   if (sourceKind.value === 'api') return t('llamaState.source_api')

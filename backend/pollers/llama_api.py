@@ -4,18 +4,25 @@
 - 每 slot 速度差分（n_decoded / n_prompt_tokens_processed），任务开始/结束事件。
 - 连续 3 次请求失败 → online=False + llama_down 事件；恢复 → llama_up。
 - 模型路径变化 → model_change 事件。
+- dialect="gufo"（add-gufo-support, design D1）：同一循环形状内的 gufo 方言 —
+  ctx 数学（prompt-only + decoded）、speculative 保留、/props modalities
+  объектная форма、/v1/models extras、slow-цикл /metrics → телеметрия +
+  mtp_acceptance（ring）。
 - 兼容 Python 3.9。
 """
 import asyncio
 import logging
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
 from ..config import HostConfig
 from ..events import EventDetector
+from ..store import RingBuffer
+from ._modality import modalities as _modalities
 from ._url import base_url
+from . import _prom
 
 log = logging.getLogger("llamalens.llama")
 
@@ -46,6 +53,107 @@ def _slot_decoded(slot: dict) -> Optional[int]:
     return None
 
 
+# ---------------------------------------------------------------------------
+# gufo /metrics: курация curated-подмножества (design D5)
+# ---------------------------------------------------------------------------
+
+# Средние задержки: mean = <семейство>_sum / <семейство>_count (count > 0)
+_GUFO_LATENCY_FAMILIES = (
+    ("ttft_s", "gufo_time_to_first_token_seconds"),
+    ("itl_s", "gufo_inter_token_latency_seconds"),
+    ("e2e_s", "gufo_e2e_request_latency_seconds"),
+    ("queue_s", "gufo_request_queue_seconds"),
+)
+
+
+def _prom_value(families: Dict[str, List["_prom.Sample"]], name: str) -> Optional[float]:
+    """Значение sample без labels заданного семейства; None — семейство отсутствует."""
+    samples = families.get(name)
+    if not samples:
+        return None
+    for labels, v in samples:
+        if not labels:
+            return v
+    return samples[0][1]
+
+
+def _curate_gufo_telemetry(
+        families: Dict[str, List["_prom.Sample"]]) -> Dict[str, Any]:
+    """Curated-подмножество gufo /metrics → telemetry["gufo"] (design D5).
+
+    Ключ включается только если соответствующее семейство присутствовало;
+    пустые под-словари отбрасываются. Неизвестные семейства игнорируются.
+    """
+    out: Dict[str, Any] = {}
+
+    def _counter(key: str, family: str, target: Dict[str, int]) -> None:
+        v = _prom_value(families, family)
+        if v is not None:
+            target[key] = int(v)
+
+    spec: Dict[str, int] = {}
+    _counter("rounds", "llamacpp:spec_decode_num_drafts_total", spec)
+    _counter("proposed", "llamacpp:spec_decode_num_draft_tokens_total", spec)
+    _counter("accepted", "llamacpp:spec_decode_num_accepted_tokens_total", spec)
+    if spec:
+        out["spec"] = spec
+
+    prefix_cache: Dict[str, int] = {}
+    _counter("queries", "gufo_prefix_cache_queries_total", prefix_cache)
+    _counter("hits", "gufo_prefix_cache_hits_total", prefix_cache)
+    if prefix_cache:
+        out["prefix_cache"] = prefix_cache
+
+    kv = _prom_value(families, "llamacpp:kv_cache_usage_ratio")
+    if kv is not None:
+        out["kv_usage"] = kv
+
+    requests: Dict[str, int] = {}
+    _counter("processing", "llamacpp:requests_processing", requests)
+    _counter("deferred", "llamacpp:requests_deferred", requests)
+    if requests:
+        out["requests"] = requests
+
+    ntm = _prom_value(families, "llamacpp:n_tokens_max")
+    if ntm is not None:
+        out["n_tokens_max"] = int(ntm)
+
+    dl = _prom_value(families, "gufo_device_lost_total")
+    if dl is not None:
+        out["device_lost"] = int(dl)
+
+    pre = _prom_value(families, "gufo_request_preemptions_total")
+    if pre is not None:
+        out["preemptions"] = int(pre)
+
+    finished: Dict[str, int] = {}
+    for labels, v in families.get("gufo_request_success_total") or []:
+        reason = labels.get("finished_reason")
+        if reason is None:
+            continue
+        finished[reason] = finished.get(reason, 0) + int(v)
+    if finished:
+        out["finished"] = finished
+
+    latency: Dict[str, float] = {}
+    for key, base in _GUFO_LATENCY_FAMILIES:
+        s = _prom_value(families, base + "_sum")
+        c = _prom_value(families, base + "_count")
+        if s is not None and c is not None and c > 0:
+            latency[key] = s / c
+    if latency:
+        out["latency"] = latency
+
+    totals: Dict[str, int] = {}
+    _counter("prompt", "llamacpp:prompt_tokens_total", totals)
+    _counter("cached", "llamacpp:prompt_tokens_cached_total", totals)
+    _counter("predicted", "llamacpp:tokens_predicted_total", totals)
+    if totals:
+        out["totals"] = totals
+
+    return out
+
+
 class _SlotState:
     __slots__ = ("prev_task_id", "prev_decoded", "prev_prompt_processed",
                  "prev_ts", "task_start_ts", "gen_speed", "prompt_speed")
@@ -61,12 +169,24 @@ class _SlotState:
 
 
 class LlamaPoller:
-    """每主机一个 HTTP 采集器。state 供 HostMonitor.snapshot 读取。"""
+    """每主机一个 HTTP 采集器。state 供 HostMonitor.snapshot 读取。
 
-    def __init__(self, cfg: HostConfig, events: EventDetector, stats=None):
+    dialect: "llamacpp"（默认）或 "gufo" — gufo 是同一循环形状内的方言
+    （design D1/add-gufo-support）：仅字段语义不同（ctx 数学、speculative、
+    /props modalities 形式、/v1/models extras、/metrics  телеметрия）。
+    ring: Optional[RingBuffer] — gufo-диалект пушит mtp_acceptance из
+    дельт /metrics-счётчиков (design D4); llamacpp-диалект ring не использует.
+    """
+
+    def __init__(self, cfg: HostConfig, events: EventDetector, stats=None,
+                 dialect: str = "llamacpp", ring: Optional[RingBuffer] = None):
+        if dialect not in ("llamacpp", "gufo"):
+            raise ValueError("неизвестный dialect: %s" % dialect)
         self.cfg = cfg
         self.events = events
         self.stats = stats  # Optional[HostStats]: совокупная статистика (дельты /slots)
+        self.dialect = dialect
+        self.ring = ring    # Optional[RingBuffer]: серии mtp_acceptance (gufo, D4)
         # URL prefix: path "v1/llama" → "/v1/llama", empty → ""
         raw_path = cfg.llama.path
         if raw_path:
@@ -80,12 +200,26 @@ class LlamaPoller:
             "ctx": {"used": None, "total": 0},
             "gen_speed_tps": 0.0,
             "prompt_speed_tps": 0.0,
+            "telemetry": {},
         }
         self._slot_states: Dict[int, _SlotState] = {}
+        self._mtp_prev: Optional[Tuple[float, float]] = None  # (accepted, proposed)
         self._fail_count = 0
         self._client: Optional[httpx.AsyncClient] = None
         self._stopped = False
         self._model_path: Optional[str] = None
+
+    def set_dialect(self, name: str) -> None:
+        """Переключение диалекта БЕЗ сброса _slot_states (id слотов
+        совместимы, design D1).
+
+        Вызывается монитором, когда авто-детект заключает gufo, пока
+        временный LlamaPoller работает: дифф-базы (скорости, состояние
+        задачи) переживают переключение, ctx-математика меняется сразу.
+        """
+        if name not in ("llamacpp", "gufo"):
+            raise ValueError("неизвестный dialect: %s" % name)
+        self.dialect = name
 
     # ------------------------------------------------------------------
     async def start(self) -> None:
@@ -129,11 +263,6 @@ class LlamaPoller:
             self._on_fail(now, e)
             return
 
-        self._fail_count = 0
-        if not self.state["online"]:
-            self.state["online"] = True
-            self.events.set_llama_online(now, True, (self.state["model"] or {}).get("name", ""))
-
         # 新版 llama.cpp 返回裸数组 [ {...} ]，旧版返回 {"slots": [...]}
         if isinstance(data, list):
             slots = data
@@ -144,7 +273,19 @@ class LlamaPoller:
         else:
             slots = None
         if not isinstance(slots, list):
+            if self.dialect == "gufo":
+                # gufo (как basalt):畸形 тело → упавший цикл; правило
+                # последовательных сбоев (FAIL_OFFLINE) применяется.
+                self._on_fail(now, ValueError(
+                    "malformed /slots body: %s" % type(data).__name__))
+                return
+            # llamacpp: прежнее толерантное поведение — пустой список слотов
             slots = []
+
+        self._fail_count = 0
+        if not self.state["online"]:
+            self.state["online"] = True
+            self.events.set_llama_online(now, True, (self.state["model"] or {}).get("name", ""))
         self._process_slots(slots, now)
 
     def _on_fail(self, now: float, err: Exception) -> None:
@@ -178,21 +319,31 @@ class LlamaPoller:
             self._diff_slot(st, slot, now)
 
             n_ctx = slot.get("n_ctx") or 0
-            # 上游 build：n_prompt_tokens 仅 prompt，需加 n_decoded；
-            # 自定义 build（无顶层 n_decoded）：n_prompt_tokens 已含 decoded
-            if slot.get("n_decoded") is not None:
+            if self.dialect == "gufo":
+                # gufo: n_prompt_tokens — только prompt; decoded добавляется
+                # (顶层 n_decoded или фолбэк next_token[0].n_decoded; design D2).
+                ctx_used = (slot.get("n_prompt_tokens") or 0) + (_slot_decoded(slot) or 0)
+            elif slot.get("n_decoded") is not None:
+                # 上游 build：n_prompt_tokens 仅 prompt，需加 n_decoded；
+                # 自定义 build（无顶层 n_decoded）：n_prompt_tokens 已含 decoded
                 ctx_used = (slot.get("n_prompt_tokens") or 0) + (slot.get("n_decoded") or 0)
             else:
                 ctx_used = slot.get("n_prompt_tokens") or 0
-            params = slot.get("params") or {}
-            spec = (params.get("speculative") or {}).get("types") or []
+            params = slot.get("params")
+            if params is None:
+                # Нет объекта params: сохраняем серверный верхнеуровневый
+                # булев флаг (gufo и любой build, рапортующий его напрямую;
+                # design D2 — прежний код затирал его значением False).
+                item_spec = bool(slot.get("speculative"))
+            else:
+                item_spec = bool((params.get("speculative") or {}).get("types") or [])
             item = dict(slot)
             item["n_decoded"] = _slot_decoded(slot)
             item["gen_speed_tps"] = round(st.gen_speed, 2)
             item["prompt_speed_tps"] = round(st.prompt_speed, 2)
             item["ctx_used"] = ctx_used
             item["ctx_pct"] = round(ctx_used / n_ctx * 100.0, 2) if n_ctx else None
-            item["speculative"] = bool(spec)
+            item["speculative"] = item_spec
             out.append(item)
             if agg_used is None or ctx_used > agg_used:
                 agg_used = ctx_used
@@ -268,8 +419,14 @@ class LlamaPoller:
             data = (resp.json() or {}).get("data") or []
             if data:
                 model.update(self._parse_v1_model(data[0]))
+                if self.dialect == "gufo":
+                    self._apply_gufo_v1_extras(model, data[0])
         except Exception as e:
             log.debug("[%s] /v1/models 失败: %s", self.cfg.id, e)
+        if self.dialect == "gufo":
+            # gufo-only эндпоинт (design D5/D6): независимый guard — сбой
+            # сохраняет предыдущую телеметрию и не трогает модель.
+            await self._poll_gufo_metrics(now)
 
         if model:
             self.state["model"] = model
@@ -279,8 +436,68 @@ class LlamaPoller:
                     self.events.set_model(now, path)
                 self._model_path = path
 
-    @staticmethod
-    def _parse_props(props: dict) -> Dict[str, Any]:
+    def _apply_gufo_v1_extras(self, model: Dict[str, Any], m: Any) -> None:
+        """gufo /v1/models extras (design D6, task 2.3).
+
+        context_length → n_ctx, когда /props не сообщил n_ctx (у gufo /props
+        его нет); architecture.input_modalities → фолбэк modalities, когда
+        /props не поставил modalities. owned_by сохраняет _parse_v1_model.
+        """
+        if not isinstance(m, dict):
+            return
+        if model.get("n_ctx") is None and m.get("context_length") is not None:
+            model["n_ctx"] = m["context_length"]
+        if not model.get("modalities"):
+            arch = m.get("architecture")
+            input_mod = arch.get("input_modalities") if isinstance(arch, dict) else None
+            if input_mod:
+                model["modalities"] = _modalities(input_mod)
+
+    async def _poll_gufo_metrics(self, now: float) -> None:
+        """gufo slow-цикл: /metrics (Prometheus text) → state["telemetry"]
+        ["gufo"] + серия mtp_acceptance в ring (tasks 3.2/3.3, designs D4/D5).
+
+        Независимый guard (D6): сбой запроса или畸形 тело → предыдущая
+        телеметрия сохраняется, модель не очищается, исключение не поднимается.
+        """
+        try:
+            resp = await self._client.get(self._prefix + "/metrics")
+            resp.raise_for_status()
+            body = resp.text
+        except Exception as e:
+            log.debug("[%s] /metrics 失败: %s", self.cfg.id, e)
+            return
+        families = _prom.parse(body)
+        curated = _curate_gufo_telemetry(families)
+        if curated:
+            self.state["telemetry"] = {"gufo": curated}
+        self._push_mtp_acceptance(families, now)
+
+    def _push_mtp_acceptance(self, families: Dict[str, List["_prom.Sample"]],
+                             now: float) -> None:
+        """mtp_acceptance из дельт кумулятивных spec-decode счётчиков (D4).
+
+        proposed_delta > 0 → пуш accepted_delta/proposed_delta (доля 0–1);
+        proposed_delta == 0 → НЕ пушим (разрыв, а не ложный ноль);
+        убывание счётчиков (рестарт сервера) → ре-база без пуша;
+        первый образец → только база, без пуша.
+        """
+        if self.ring is None:
+            return
+        acc = _prom_value(families, "llamacpp:spec_decode_num_accepted_tokens_total")
+        prop = _prom_value(families, "llamacpp:spec_decode_num_draft_tokens_total")
+        if acc is None or prop is None:
+            return  # семейства отсутствуют: базу не трогаем
+        prev = self._mtp_prev
+        if prev is not None:
+            d_acc = acc - prev[0]
+            d_prop = prop - prev[1]
+            if d_prop > 0 and d_acc >= 0:
+                self.ring.push("mtp_acceptance", now, round(d_acc / d_prop, 4))
+            # иначе: нет draft-ростов или сброс счётчиков → ре-база без пуша
+        self._mtp_prev = (acc, prop)
+
+    def _parse_props(self, props: dict) -> Dict[str, Any]:
         model = {}
         path = props.get("model_path") or ""
         model["path"] = path
@@ -292,12 +509,17 @@ class LlamaPoller:
         mmproj = props.get("mmproj_path")
         if mmproj:
             model["mmproj_path"] = mmproj
-        modalities = props.get("modalities") or []
-        model["modalities"] = {
-            "vision": "image" in modalities,
-            "video": "video" in modalities,
-            "audio": "audio" in modalities,
-        }
+        if self.dialect == "gufo":
+            # gufo /props: modalities в объектной форме ({"vision": true, ...})
+            # — общий нормализатор (design D5/task 2.2); list-форма тоже.
+            model["modalities"] = _modalities(props.get("modalities"))
+        else:
+            modalities = props.get("modalities") or []
+            model["modalities"] = {
+                "vision": "image" in modalities,
+                "video": "video" in modalities,
+                "audio": "audio" in modalities,
+            }
         caps = props.get("capabilities") or []
         model["capabilities"] = caps
         return model

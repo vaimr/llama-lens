@@ -18,7 +18,8 @@ export default {
   },
   backend: {
     llamacpp: 'llama.cpp',
-    basalt: 'basalt'
+    basalt: 'basalt',
+    gufo: 'gufo'
   },
   portal: {
     no_hosts: 'No hosts connected',
@@ -159,6 +160,7 @@ export default {
     system_label: 'System',
     trend_llama: 'llama',
     trend_basalt: 'basalt',
+    trend_gufo: 'gufo',
     qualifier_window_tick: 'last {seconds} s',
     qualifier_window_log: '3 s avg',
     qualifier_slots_scope: '{active}/{total} slots busy',
@@ -304,7 +306,24 @@ export default {
     th_output: 'Output',
     th_rate: 'tok/s',
     th_draft: 'Draft',
-    slot_n: 'Slot {n}'
+    slot_n: 'Slot {n}',
+    // gufo telemetry groups (add-gufo-support D7)
+    processing: 'processing',
+    deferred: 'deferred',
+    prefix_cache: 'Prefix Cache',
+    hit_rate: 'Hit Rate',
+    queries: 'Queries',
+    hits: 'Hits',
+    latency: 'Latency',
+    itl: 'ITL',
+    e2e: 'E2E',
+    queue_delay: 'Queue Delay',
+    health: 'Health',
+    device_lost: 'Device Losses',
+    spec_decode: 'Speculative Decoding',
+    spec_rounds: 'Rounds',
+    spec_proposed: 'Proposed',
+    spec_accepted: 'Accepted'
   },
   modelInfo: {
     title: 'Model',
@@ -357,7 +376,8 @@ export default {
     accept_positions: 'Acceptance by position',
     position_n: 'position {n}',
     tokens_per_step: 'Tokens / step',
-    accept_history: 'Draft acceptance history'
+    accept_history: 'Draft acceptance history',
+    draft_rounds: '{n} draft rounds'
   },
   topBar: {
     back: 'Back',

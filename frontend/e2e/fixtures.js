@@ -36,6 +36,134 @@ const stats = (o) => ({
   last_activity: now(), source: 'slots_delta'
 })
 
+// Gufo host fixture (add-gufo-support task 6.1): payload shapes captured
+// live from gufo 0.45.0 (faex:8080) on 2026-12-29 and normalized exactly as
+// the backend gufo dialect emits them. Fixture-only — never a live host.
+export function gufoPortalHost() {
+  const t = now()
+  return {
+    id: 'gufo-box', name: 'faex/qwen3.8-flash-next', online: true, ssh_ok: true,
+    model_name: 'qwen3.8-flash-next', n_params: null,
+    backend_type: 'gufo', speed_source: 'api',
+    gen_speed_tps: 22.6, prompt_speed_tps: 247.9,
+    gpus: [{ index: 0, util_pct: 83, mem_pct: 91.2 }],
+    cpu_pct: 27, mem_pct: 71.3,
+    speed_spark: spark(30, 22),
+    alerts: [], alerts_count: 0,
+    stats: stats({ requests: 47, processed: 4943475, generated: 24863, cached: 4796841 }),
+    ts: t
+  }
+}
+export function gufoHosts() {
+  return [...portalHosts(), gufoPortalHost()]
+}
+
+// One gufo slot mid-decoding with per-task draft counters (draft_proposed
+// 50 / draft_accepted 47 → 94 % acceptance; 3 draft rounds) and the poller-
+// normalized fields (n_decoded from next_token fallback, ctx_used = 67 + 269).
+const gufoSlot = (processing) => ({
+  id: 0, n_ctx: 262144,
+  speculative: false, // server-reported top-level flag (live quirk: false even with MTP)
+  is_processing: processing,
+  id_task: processing ? 421 : -1, task_id: processing ? 421 : -1,
+  state: processing ? 1 : 0,
+  n_prompt_tokens: processing ? 67 : 0,
+  n_prompt_tokens_cache: 0,
+  n_prompt_tokens_processed: processing ? 67 : 0,
+  prompt_ms: processing ? 271 : 0, predicted_ms: processing ? 11903 : 0,
+  draft_rounds: processing ? 3 : 0,
+  draft_proposed: processing ? 50 : 0,
+  draft_accepted: processing ? 47 : 0,
+  prompt: '', model: 'qwen3.8-flash-next',
+  next_token: [{ has_next_token: processing, has_new_line: false, n_remain: processing ? 3232 : -1, n_decoded: processing ? 269 : 0 }],
+  // normalized by the poller:
+  n_decoded: processing ? 269 : 0,
+  gen_speed_tps: processing ? 22.6 : 0, prompt_speed_tps: 0,
+  ctx_used: processing ? 336 : 0, ctx_pct: processing ? 0.13 : 0
+})
+
+// Curated gufo /metrics telemetry (design D5 shape, live-scale values).
+const gufoTelemetry = () => ({
+  gufo: {
+    spec: { rounds: 349, proposed: 1105, accepted: 999 },
+    prefix_cache: { queries: 15234, hits: 9821 },
+    kv_usage: 0.17,
+    requests: { processing: 0, deferred: 0 },
+    n_tokens_max: 144436,
+    device_lost: 0,
+    preemptions: 0,
+    finished: { stop: 46, length: 1 },
+    latency: { ttft_s: 1.83, itl_s: 0.043, e2e_s: 24.7, queue_s: 0.11 },
+    totals: { prompt: 146634, cached: 4796841, predicted: 24863 }
+  }
+})
+
+// Gufo host overview snapshot: API-synthesized live state (D10, additive
+// `synthesized: true` marker), object-form modalities from /props, context
+// 262144 from /v1/models context_length.
+export function gufoSnapshot() {
+  const t = now()
+  return {
+    ts: t,
+    push_interval: 1,
+    host: { id: 'gufo-box', name: 'faex/qwen3.8-flash-next' },
+    llama: {
+      online: true,
+      port: 8080,
+      backend_type: 'gufo',
+      speed_source: 'api',
+      gen_speed_tps: 22.6,
+      prompt_speed_tps: 247.9,
+      session_best_gen_tps: 23.1,
+      session_best_prompt_tps: 251.4,
+      model: {
+        name: 'qwen3.8-flash-next',
+        path: '/opt/llamacpp/models/UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf',
+        modalities: { vision: true, video: false, audio: false },
+        capabilities: [],
+        n_ctx: 262144, owned_by: 'gufo'
+      },
+      log: {
+        available: true,
+        synthesized: true,
+        state: {
+          phase: 'decoding', task_id: 421, n_decoded: 269, tg_tps: 22.6, tg_3s_tps: 22.6,
+          prompt_progress: null, prompt_speed_tps: null, prompt_total_tokens: null,
+          prompt_elapsed_s: null, is_child: null, started_at: null
+        },
+        context: { used: 336, total: 262144, pct: 0.1, remaining: 261808 },
+        mtp: { acceptance: 0.94, accepted: null, generated: null, mean_len: null },
+        kv: {}, graphs_reused: null, boot: null, last_task: null, last_prefill: null
+      },
+      slots: [gufoSlot(true)],
+      status: {},
+      telemetry: gufoTelemetry()
+    },
+    host_metrics: {
+      reachable: true,
+      sys: { hostname: 'gufo-box', kernel: '6.8.0-test', os: 'linux', uptime_s: 172800, procs: 187 },
+      cpu: { model: 'AMD Ryzen 9 5950X', cores: 16, mhz: 3400, usage_pct: 27, per_core_pct: Array.from({ length: 16 }, (_, i) => 15 + (i % 6) * 5), load: [2.7, 2.4, 2.1] },
+      mem: { total_mb: 131072, used_mb: 93440, free_mb: 12800, buff_cache_mb: 24832, available_mb: 37632, swap_total_mb: 0, swap_used_mb: 0 },
+      disk: { mounts: [{ mount: '/', used_pct: 62 }], read_mb_s: 1.2, write_mb_s: 0.4 },
+      net: { ifaces: [] },
+      gpus: [
+        { index: 0, name: 'NVIDIA RTX A6000', driver: '550.90', mem_total_mb: 49152, mem_used_mb: 44826, mem_free_mb: 4326, util_pct: 83, mem_util_pct: 91.2, temp_c: 74, power_w: 280, power_limit_w: 300, fan_pct: 68, clock_mhz: null, mem_clock_mhz: null, pcie_gen: null, pcie_width: null, pstate: null, temp_mem_c: null, ecc_corrected: 0, ecc_uncorrected: 0, throttle: 0, apps: [], cuda: '12.4' }
+      ],
+      process: { found: true, list: [{ pid: 3131, name: 'gufo', mem_mb: 43900, cpu_pct: 24 }], flags: [] },
+      service: { description: '', active: false, since: null, cpu_total: 0, memory: 0, memory_peak: 0, tasks: 0, unit: '' },
+      top: { cpu: [], mem: [] }
+    },
+    events: [
+      { ts: t - 420, id: 2, level: 'info', type: 'task_start', msg: 'Task #421 started', data: { id: 421 } },
+      { ts: t - 30, id: 1, level: 'info', type: 'task_done', msg: 'Task #420 finished', data: { id: 420, total_tokens: 312, decoded_tokens: 269 } }
+    ],
+    stats: stats({ requests: 47, processed: 4943475, generated: 24863, cached: 4796841 }),
+    alerts: [],
+    thresholds: DEFAULT_THRESHOLDS,
+    inverted_metrics: INVERTED_METRICS
+  }
+}
+
 // Portal host summaries (shape mirrors backend /api/hosts entries).
 export function portalHosts() {
   const t = now()
@@ -83,6 +211,7 @@ const slot = (i, processing) => ({
 
 // Host detail overview snapshot (shape mirrors backend overview).
 export function snapshotFor(id) {
+  if (id === 'gufo-box') return gufoSnapshot()
   const t = now()
   const online = id === 'gpu-box'
   const llama = {

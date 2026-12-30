@@ -212,7 +212,7 @@
             </span>
           </div>
           <div class="trend-grid">
-            <div class="trend-group">{{ backendType === 'basalt' ? t('hostDetail.trend_basalt') : t('hostDetail.trend_llama') }}</div>
+            <div class="trend-group">{{ trendEngineLabel }}</div>
             <TrendChart :title="t('hostDetail.gen_speed')" :unit="t('units.tok_s')" :series="chartGen" :height="170" />
             <TrendChart :title="t('hostDetail.prompt_speed')" :unit="t('units.tok_s')" :series="chartPrompt" :height="170" />
             <TrendChart :title="t('hostDetail.context_usage')" :unit="t('units.tokens')" :series="chartCtx" :height="170" />
@@ -337,8 +337,14 @@ const events = computed(() => (snap.value ? snap.value.events : []))
 
 const llamaOnline = computed(() => !!(snap.value && snap.value.llama.online))
 const sshOk = computed(() => !!(snap.value && snap.value.host_metrics.reachable))
-// 推理后端类型（快照 llama 字典新增的可选键："llamacpp" | "basalt"；旧 payload 无此键）
+// 推理后端类型（快照 llama 字典新增的可选键："llamacpp" | "basalt" | "gufo"；旧 payload 无此键）
 const backendType = computed(() => (snap.value && snap.value.llama.backend_type) || '')
+// 趋势区分组标题按已解析的后端类型命名引擎（add-gufo-support D8）
+const trendEngineLabel = computed(() => {
+  if (backendType.value === 'basalt') return t('hostDetail.trend_basalt')
+  if (backendType.value === 'gufo') return t('hostDetail.trend_gufo')
+  return t('hostDetail.trend_llama')
+})
 
 // 当前主机生成速度同步到全局：浏览器标签页标题（App.vue）与 Terminal 窗口标题栏
 // （TerminalFrame.vue）据此展示，使详情页也能看到速度（BrandBar 只覆盖门户页）。
@@ -348,9 +354,14 @@ watch(hostSpeed, (v) => { if (v !== null) globalSpeed.value = v }, { immediate: 
 const model = computed(() => llama.value.model || {})
 const engineStatus = computed(() => llama.value.status || {})
 const engineTelemetry = computed(() => llama.value.telemetry || {})
-const hasEngineData = computed(() =>
-  Object.keys(engineStatus.value).length > 0 || Object.keys(engineTelemetry.value).length > 0
-)
+const hasEngineData = computed(() => {
+  if (Object.keys(engineStatus.value).length > 0) return true
+  const tm = engineTelemetry.value
+  // An empty gufo namespace carries no data — keep the section hidden (D7 gating).
+  if (tm.gufo && typeof tm.gufo === 'object' && Object.keys(tm.gufo).length === 0 &&
+      Object.keys(tm).length === 1) return false
+  return Object.keys(tm).length > 0
+})
 const modelName = computed(() => (model.value.name || model.value.path || '').split('/').pop())
 const modelTitle = computed(() => model.value.name || model.value.path || '')
 const modelPath = computed(() => model.value.path || '')

@@ -231,4 +231,26 @@ describe('HostDetailView data states (tasks 5.3/5.4)', () => {
     expect(llamaCard.props('invertedMetrics')).toEqual(['mtp'])
     wrapper.unmount()
   })
+
+  it('names the trend engine group per backend type (task 5.4)', () => {
+    const cases = [
+      ['llamacpp', 'llama'],
+      ['basalt', 'basalt'],
+      ['gufo', 'gufo'],
+      [null, 'llama'] // backend_type missing → default llama label
+    ]
+    for (const [backendType, expected] of cases) {
+      const llama = { ...SNAP.llama }
+      if (backendType !== null) llama.backend_type = backendType
+      const snap = { ...SNAP, llama }
+      const wrapper = mountDetail(hostStreamState({
+        status: ref('ready'),
+        snapshot: ref(snap)
+      }))
+      const groups = wrapper.findAll('.trend-group')
+      expect(groups.length).toBeGreaterThan(0)
+      expect(groups[0].text()).toBe(expected)
+      wrapper.unmount()
+    }
+  })
 })

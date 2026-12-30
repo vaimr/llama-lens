@@ -98,3 +98,60 @@ describe('3.2 speculative-decoding detail', () => {
     expect(wrapper.text()).toContain('Speculative Decoding')
   })
 })
+
+describe('gufo draft vocabulary (task 5.2)', () => {
+  it('shows 94.0% acceptance sourced from draft_proposed/draft_accepted, with rounds', () => {
+    const wrapper = mount(SlotTable, {
+      props: { slots: [baseSlot({ draft_rounds: 3, draft_proposed: 50, draft_accepted: 47 })] }
+    })
+    expect(wrapper.text()).toContain('Draft Acceptance')
+    expect(wrapper.text()).toContain('94.0%')
+    expect(wrapper.text()).toContain('3 draft rounds')
+  })
+
+  it('renders no acceptance markup when gufo proposes zero drafts', () => {
+    const wrapper = mount(SlotTable, {
+      props: { slots: [baseSlot({ draft_rounds: 0, draft_proposed: 0, draft_accepted: 0 })] }
+    })
+    expect(wrapper.text()).not.toContain('Draft Acceptance')
+    expect(wrapper.text()).not.toContain('draft rounds')
+  })
+
+  it('keeps basalt acceptance rendering byte-identical (no rounds suffix)', () => {
+    const wrapper = mount(SlotTable, {
+      props: { slots: [baseSlot({ drafts_offered: 100, drafts_accepted: 70 })] }
+    })
+    const row = wrapper.findAll('.kv').find((n) => n.text().includes('Draft Acceptance'))
+    // scoped-style data-v attributes are constant across this change; strip
+    // them (and any comment placeholders) to compare the rendered structure.
+    const html = row.html().replace(/ data-v-[a-z0-9]+=""/g, '').replace(/<!--v-if-->/g, '')
+    expect(html).toBe(
+      '<div class="kv"><span class="k">Draft Acceptance</span><span class="v mono">70.0%</span></div>'
+    )
+  })
+
+  it('never renders both vocabularies: basalt fields win when somehow present', () => {
+    const wrapper = mount(SlotTable, {
+      props: {
+        slots: [baseSlot({
+          drafts_offered: 100,
+          drafts_accepted: 70,
+          draft_proposed: 50,
+          draft_accepted: 47,
+          draft_rounds: 3
+        })]
+      }
+    })
+    expect(wrapper.text()).toContain('70.0%')
+    expect(wrapper.text()).not.toContain('94.0%')
+    expect(wrapper.text()).not.toContain('draft rounds')
+  })
+
+  it('omits the rounds suffix when draft_rounds is absent but proposals exist', () => {
+    const wrapper = mount(SlotTable, {
+      props: { slots: [baseSlot({ draft_proposed: 50, draft_accepted: 47 })] }
+    })
+    expect(wrapper.text()).toContain('94.0%')
+    expect(wrapper.text()).not.toContain('draft rounds')
+  })
+})

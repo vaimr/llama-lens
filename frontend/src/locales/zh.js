@@ -18,7 +18,8 @@ export default {
   },
   backend: {
     llamacpp: 'llama.cpp',
-    basalt: 'basalt'
+    basalt: 'basalt',
+    gufo: 'gufo'
   },
   portal: {
     no_hosts: '未注册主机',
@@ -159,6 +160,7 @@ export default {
     system_label: '系统',
     trend_llama: 'llama',
     trend_basalt: 'basalt',
+    trend_gufo: 'gufo',
     qualifier_window_tick: '最近 {seconds} 秒',
     qualifier_window_log: '3 秒均值',
     qualifier_slots_scope: '{active}/{total} 个槽位运行中',
@@ -304,7 +306,24 @@ export default {
     th_output: '输出',
     th_rate: 'tok/s',
     th_draft: '草稿',
-    slot_n: '槽位 {n}'
+    slot_n: '槽位 {n}',
+    // gufo telemetry groups (add-gufo-support D7)
+    processing: '处理中',
+    deferred: '推迟',
+    prefix_cache: '前缀缓存',
+    hit_rate: '命中率',
+    queries: '查询',
+    hits: '命中',
+    latency: '延迟',
+    itl: 'ITL',
+    e2e: 'E2E',
+    queue_delay: '排队延迟',
+    health: '健康状态',
+    device_lost: '设备丢失',
+    spec_decode: '投机解码',
+    spec_rounds: '轮次',
+    spec_proposed: '提议',
+    spec_accepted: '接受'
   },
   modelInfo: {
     title: '模型',
@@ -357,7 +376,8 @@ export default {
     accept_positions: '按位置接受率',
     position_n: '位置 {n}',
     tokens_per_step: '每步 Token',
-    accept_history: '草稿接受历史'
+    accept_history: '草稿接受历史',
+    draft_rounds: '{n} 轮草稿'
   },
   topBar: {
     back: '← 门户',

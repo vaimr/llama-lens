@@ -39,12 +39,17 @@ INVERTED_METRICS_LIST = sorted(INVERTED_METRICS)
 
 
 async def detect_backend_type(cfg: HostConfig) -> Optional[str]:
-    """Одноразовый зонд GET {prefix}/health → тип бекенда (design D1).
+    """Двухстадийный зонд определения типа бекенда (design D3).
 
-    JSON с "service": "basalt" → basalt; любой другой definitive-ответ (2xx
-    JSON) → llamacpp; сбой зонда (ошибка соединения / non-2xx / не-JSON) →
-    None: результат НЕ кэшируется — вызывающий держит временный LlamaPoller
-    и повторяет зонд до definitive-ответа.
+    Стадия 1: GET {prefix}/health — 2xx JSON с "service": "basalt" → basalt;
+    ошибка соединения / non-2xx / не-JSON → None (не кэшируется).
+    Стадия 2 (health OK без basalt-маркера): GET {prefix}/v1/models —
+    успешный 2xx JSON с data[0].owned_by == "gufo" → gufo; успешный зонд с
+    иным/отсутствующим маркером (или пустым data) → llamacpp; сбой зонда
+    (любое исключение, включая не-JSON) → None: НЕ definitive — вызывающий
+    держит временный LlamaPoller и повторяет обе стадии каждый slow_interval.
+    Health-OK сам по себе ≠ llamacpp: у gufo /health идентичен llama.cpp
+    ("status":"ok"), definitive-маркер gufo — только /v1/models.
     Правило офлайна поллера (FAIL_OFFLINE последовательных сбоев) при этом
     применяется как обычно — зонд на него не влияет.
     """
@@ -53,17 +58,34 @@ async def detect_backend_type(cfg: HostConfig) -> Optional[str]:
     base = base_url(cfg.llama.host, cfg.llama.port)
     client = httpx.AsyncClient(base_url=base, timeout=cfg.llama.timeout)
     try:
-        resp = await client.get(prefix + "/health")
-        resp.raise_for_status()
-        data = resp.json()
-    except Exception as e:
-        log.warning("[%s] зонд /health не удался (%s) → тип не определён",
-                    cfg.id, e)
-        return None
+        # Стадия 1: /health (basalt-маркер)
+        try:
+            resp = await client.get(prefix + "/health")
+            resp.raise_for_status()
+            data = resp.json()
+        except Exception as e:
+            log.warning("[%s] зонд /health не удался (%s) → тип не определён",
+                        cfg.id, e)
+            return None
+        if isinstance(data, dict) and data.get("service") == "basalt":
+            return "basalt"
+        # Стадия 2: /v1/models (маркер gufo; health-OK сам по себе ≠ llamacpp)
+        try:
+            resp = await client.get(prefix + "/v1/models")
+            resp.raise_for_status()
+            v1 = resp.json()
+        except Exception as e:
+            log.warning("[%s] зонд /v1/models не удался (%s) → тип не определён",
+                        cfg.id, e)
+            return None
     finally:
         await client.aclose()
-    if isinstance(data, dict) and data.get("service") == "basalt":
-        return "basalt"
+    if isinstance(v1, dict):
+        data_list = v1.get("data")
+        if isinstance(data_list, list) and data_list:
+            first = data_list[0]
+            if isinstance(first, dict) and first.get("owned_by") == "gufo":
+                return "gufo"
     return "llamacpp"
 
 
@@ -78,10 +100,11 @@ class HostMonitor:
         self.ssh = SshConnection(cfg.ssh, self.events, cfg.id)
         self.stats = HostStats(cfg.id)
         # Тип бекенда (design D1): явная конфигурация резолвится сразу;
-        # "auto" — зонд /health в start(): definitive-ответ кэшируется, сбой
-        # НЕ кэшируется (временный LlamaPoller + фоновый повторный зонд).
+        # "auto" — зонд /health + /v1/models в start(): definitive-ответ
+        # кэшируется, сбой НЕ кэшируется (временный LlamaPoller + фоновый
+        # повторный зонд).
         self._backend_type: Optional[str] = None
-        if cfg.llama.backend in ("llamacpp", "basalt"):
+        if cfg.llama.backend in ("llamacpp", "basalt", "gufo"):
             self._backend_type = cfg.llama.backend
         self.events.backend_type = self._backend_type
         self.llama = self._make_poller()
@@ -105,18 +128,24 @@ class HostMonitor:
 
         BasaltPoller получает ring_llama: он сам пушит ctx_used + mtp_acceptance
         (design D4); tick-loop для basalt пропускает свой ctx-пуш, чтобы не дублировать.
+        LlamaPoller (llamacpp или gufo-диалект) тоже получает ring: gufo-диалект
+        пушит mtp_acceptance из дельт /metrics-счётчиков (add-gufo-support D4);
+        llamacpp-диалект ring не использует.
         """
         if self._backend_type == "basalt":
             return BasaltPoller(self.cfg, self.events, self.stats, self.ring_llama)
-        return LlamaPoller(self.cfg, self.events, self.stats)
+        dialect = "gufo" if self._backend_type == "gufo" else "llamacpp"
+        return LlamaPoller(self.cfg, self.events, self.stats,
+                           dialect=dialect, ring=self.ring_llama)
 
     async def _resolve_backend(self) -> None:
         """Резолв типа бекенда + выбор поллера (design D1).
 
-        Явная конфигурация (llamacpp/basalt) — без зонда. auto — зонд
-        GET /health: definitive-ответ (2xx JSON) кэшируется на время жизни
-        поллера; сбой зонда НЕ кэшируется — временный LlamaPoller продолжает
-        работать, фоновый цикл повторяет зонд до definitive-ответа.
+        Явная конфигурация (llamacpp/basalt/gufo) — без зонда. auto — зонд
+        GET /health + /v1/models (design D3): definitive-ответ (2xx JSON)
+        кэшируется на время жизни поллера; сбой зонда НЕ кэшируется —
+        временный LlamaPoller продолжает работать, фоновый цикл повторяет
+        зонд до definitive-ответа.
         """
         if self._backend_type is not None:
             return  # кэш: явная конфигурация или предыдущая детекция
@@ -136,10 +165,13 @@ class HostMonitor:
         log.info("[%s] тип бекенда: %s", self.cfg.id, backend_type)
 
     async def _reprobe_loop(self) -> None:
-        """Повторный зонд /health до definitive-ответа (сбой не кэшируется).
+        """Повторный зонд /health + /v1/models до definitive-ответа (сбой
+        не кэшируется).
 
         Период — cfg.llama.slow_interval. Definitive-ответ: кэш + события +
-        лог; basalt → hot-swap временного LlamaPoller на BasaltPoller.
+        лог; basalt → hot-swap временного LlamaPoller на BasaltPoller;
+        gufo → НЕ swap: рабочий временный LlamaPoller переключается через
+        set_dialect("gufo"), slot-diff state сохраняется (design D1).
         Повторный сбой: warning первый раз, далее не чаще чем каждый 10-й
         (анти-спам).
         """
@@ -154,12 +186,17 @@ class HostMonitor:
                 break
             if result is None:
                 if attempt == 1 or attempt % 10 == 0:
-                    log.warning("[%s] повторный зонд /health без ответа (попытка %d)",
+                    log.warning("[%s] повторный зонд /health+/v1/models без ответа (попытка %d)",
                                 self.cfg.id, attempt)
                 continue
             self._apply_backend(result)
             if result == "basalt":
                 await self._swap_to_basalt()
+            elif result == "gufo":
+                # Поллер НЕ меняется: gufo — диалект внутри LlamaPoller
+                # (design D1), slot-diff state (скорости, задачи) переживает
+                # переключение.
+                self.llama.set_dialect("gufo")
             return
 
     async def _swap_to_basalt(self) -> None:
@@ -394,10 +431,20 @@ class HostMonitor:
             ctx["remaining"] = max(0, ctx["total"] - ctx["used"])
         log_snap["context"] = ctx
 
-        # basalt: журнал llama-server отсутствует → синтез log-совместимого
-        # словаря из /slots (design D5/D13), карточка задачи рендерит API-данные
+        # basalt/gufo: журнал llama-server отсутствует (у gufo на текущем
+        # уровне детализации не распознаётся ни одна строка) → синтез
+        # log-совместимого словаря из /slots (design D5/D13 basalt, D10 gufo),
+        # карточка задачи рендерит API-данные. У gufo распознанные строки
+        # журнала приоритетны (spec: log-priority) — синтез применяется, пока
+        # у log-потока нет live-состояния.
         if self._backend_type == "basalt":
-            log_snap = self._synthesize_basalt_log(log_snap, llama)
+            log_snap = self._synthesize_api_log(log_snap, llama, "basalt")
+        elif self._backend_type == "gufo":
+            log_state = logst.get("state") or {}
+            log_live = bool(logst.get("available")) and log_state.get("phase") in (
+                "decoding", "prompt_processing")
+            if not log_live:
+                log_snap = self._synthesize_api_log(log_snap, llama, "gufo")
 
         snap = {
             "ts": now,
@@ -432,15 +479,23 @@ class HostMonitor:
         self.events.check_alerts(snap["alerts"])
         return snap
 
-    def _synthesize_basalt_log(self, log_snap: Dict[str, Any],
-                               llama: Dict[str, Any]) -> Dict[str, Any]:
-        """Синтез log-совместимого словаря из /slots basalt (design D5/D13).
+    def _synthesize_api_log(self, log_snap: Dict[str, Any],
+                            llama: Dict[str, Any],
+                            dialect: str) -> Dict[str, Any]:
+        """Синтез log-совместимого словаря из API-данных слотов.
 
-        У basalt нет журнала llama-server → LogPoller недоступен, а карточка
-        задачи на фронтенде гейтится по log.available. Синтез: available=True +
-        state (фаза/задача/скорости/прогресс из активного слота) + mtp (доля
-        0–1 из ring, D13). context уже слит из API выше. log_poller.state не
-        мутируется (поверхностная копия — заменяем только ссылки).
+        basalt (design D5/D13): у basalt нет журнала llama-server → LogPoller
+        недоступен, а карточка задачи на фронтенде гейтится по log.available.
+        Синтез: available=True + state (фаза/задача/скорости/прогресс из
+        активного слота) + mtp (доля 0–1 из ring, D13). context уже слит из
+        API выше. log_poller.state не мутируется (поверхностная копия —
+        заменяем только ссылки).
+
+        gufo (design D10): те же формы, но состояние берётся из gufo-полей
+        слота: фаза — n_prompt_tokens_processed vs n_prompt_tokens (prompt-only),
+        task_id — серверный id_task, decoded — нормализованный счётчик поллера,
+        tg_tps — дифференциальная скорость поллера; добавляется additive-маркер
+        "synthesized": True (фронтендовый dataSourceKind). У basalt маркера нет.
         """
         slots = llama.get("slots") or []
         active = None
@@ -455,7 +510,9 @@ class HostMonitor:
             "prompt_speed_tps": None, "prompt_total_tokens": None,
             "prompt_elapsed_s": None, "is_child": None, "started_at": None,
         }
-        if active is not None:
+        if dialect == "gufo":
+            state = self._gufo_log_state(state, active, llama)
+        elif active is not None:
             raw_state = active.get("state")
             if raw_state == "decoding":
                 phase = "decoding"
@@ -488,6 +545,7 @@ class HostMonitor:
                                              if prompt_ms else None)
 
         # MTP: доля 0–1 из ring (D13) — poller пушит best_acc за цикл
+        # (у gufo — дельту /metrics-счётчиков, add-gufo-support D4)
         last = self.ring_llama.last("mtp_acceptance")
         mtp = {"acceptance": last[1] if last else None,
                "accepted": None, "generated": None, "mean_len": None}
@@ -496,7 +554,50 @@ class HostMonitor:
         out["available"] = True
         out["state"] = state
         out["mtp"] = mtp
+        if dialect == "gufo":
+            # Additive-маркер: состояние синтезировано из API (gufo);
+            # фронтендовый dataSourceKind рапортит источник "api".
+            out["synthesized"] = True
         return out
+
+    @staticmethod
+    def _gufo_log_state(state: Dict[str, Any],
+                        active: Optional[Dict[str, Any]],
+                        llama: Dict[str, Any]) -> Dict[str, Any]:
+        """gufo live-state из нормализованного слота (design D10).
+
+        Нет активного слота → idle-нули (без устаревших значений задачи).
+        фаза: prompt_processing, пока n_prompt_tokens_processed <
+        n_prompt_tokens (prompt-only у gufo), иначе decoding.
+        """
+        if active is None:
+            return state
+        prompt = active.get("n_prompt_tokens") or 0
+        processed = active.get("n_prompt_tokens_processed") or 0
+        # n_decoded нормализован поллером (_slot_decoded, фолбэк
+        # next_token[0].n_decoded) — item["n_decoded"] несёт его дословно
+        state["n_decoded"] = active.get("n_decoded") or 0
+        task_id = active.get("id_task")
+        state["task_id"] = task_id if task_id not in (None, -1) else None
+        if processed < prompt:
+            state["phase"] = "prompt_processing"
+            state["prompt_progress"] = (min(1.0, processed / prompt)
+                                        if prompt > 0 else None)
+            state["prompt_speed_tps"] = active.get("prompt_speed_tps")
+            state["prompt_total_tokens"] = prompt or None
+            prompt_ms = active.get("prompt_ms")
+            state["prompt_elapsed_s"] = (prompt_ms / 1000.0
+                                         if prompt_ms else None)
+        else:
+            state["phase"] = "decoding"
+            # дифференциальная скорость генерации поллера (state) с фолбэком
+            # на скорость слота
+            gen = llama.get("gen_speed_tps")
+            if gen is None:
+                gen = active.get("gen_speed_tps")
+            state["tg_tps"] = gen
+            state["tg_3s_tps"] = gen
+        return state
 
     # ------------------------------------------------------------------
     def history(self, window_s: int) -> Dict[str, Any]:

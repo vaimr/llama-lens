@@ -1,0 +1,19 @@
+# HELP gufo_device_lost_total Confirmed GPU context losses
+# TYPE gufo_device_lost_total counter
+gufo_device_lost_total 0
+# HELP llamacpp:prompt_tokens_total Total prompt tokens processed, excluding cache hits
+# TYPE llamacpp:prompt_tokens_total counter
+llamacpp:prompt_tokens_total 146634
+this is not a metric line at all
+llamacpp:kv_cache_usage_ratio not-a-number
+gufo_broken{unclosed_labels 5
+gufo_no_value
+llamacpp:spec_decode_num_draft_tokens_total 100
+llamacpp:spec_decode_num_accepted_tokens_total 90
+
+# TYPE llamacpp:requests_processing gauge
+llamacpp:requests_processing 0
+# HELP gufo_request_success_total Successful requests by finish reason
+# TYPE gufo_request_success_total counter
+gufo_request_success_total{finished_reason="stop"} 46
+gufo_request_success_total{finished_reason="length"} 1

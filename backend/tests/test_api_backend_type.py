@@ -165,3 +165,39 @@ def test_basalt_poller_online_event_carries_backend_type():
     asyncio.run(m.llama._poll_fast(10.0))
     ups = [e for e in m.events.list() if e["type"] == "llama_up"]
     assert ups and ups[-1]["data"].get("backend_type") == "basalt"
+
+
+# ---------------------------------------------------------------------------
+# gufo (add-gufo-support): backend_type "gufo" во всех payload'ах (D6-паритет)
+# ---------------------------------------------------------------------------
+def test_snapshot_backend_type_gufo():
+    m = _monitor(backend="gufo")
+    snap = m.snapshot()
+    assert snap["llama"]["backend_type"] == "gufo"
+
+
+def test_portal_summary_has_backend_type_gufo(tmp_path):
+    reg = _registry(tmp_path, [_host_cfg("g", backend="gufo"),
+                               _host_cfg("l", backend="llamacpp")])
+    entries = {e["id"]: e for e in reg.list()}
+    assert entries["g"]["backend_type"] == "gufo"
+    assert entries["l"]["backend_type"] == "llamacpp"
+
+
+def test_api_health_has_backend_type_gufo(tmp_path):
+    reg = _registry(tmp_path, [_host_cfg("g", backend="gufo")])
+    app = FastAPI()
+    app.state.registry = reg
+    app.include_router(api_router)
+    client = TestClient(app)
+    r = client.get("/api/health")
+    assert r.status_code == 200
+    assert r.json()["hosts"]["g"]["backend_type"] == "gufo"
+
+
+def test_gufo_online_event_carries_backend_type():
+    m = _monitor(backend="gufo")
+    m.events.set_llama_online(10.0, True, "model-x")
+    ev = m.events.list()[-1]
+    assert ev["type"] == "llama_up"
+    assert ev["data"].get("backend_type") == "gufo"

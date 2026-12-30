@@ -100,9 +100,10 @@ const st = computed(() => props.stats || {})
 const alerts = computed(() => st.value.alerts || [])
 const num = asNum
 
-// backend_type 是快照新增的可选字段（"llamacpp" | "basalt"）；缺失时不渲染徽章
+// backend_type 是快照新增的可选字段（"llamacpp" | "basalt" | "gufo"）；缺失时不渲染徽章
 const backendLabel = computed(() => {
   if (props.backendType === 'basalt') return t('backend.basalt')
+  if (props.backendType === 'gufo') return t('backend.gufo')
   if (props.backendType === 'llamacpp') return t('backend.llamacpp')
   return ''
 })

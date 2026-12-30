@@ -2,7 +2,7 @@
 // 9 themes on desktop and mobile, plus data-state snapshots.
 // Baselines are generated with: npx playwright test visual.spec.js --update-snapshots
 import { test, expect } from '@playwright/test'
-import { mockBackend, mockPortalWs, openPortal, openDetail, setTheme, THEMES } from './fixtures.js'
+import { mockBackend, mockApi, mockHostWs, gufoHosts, openPortal, openDetail, setTheme, THEMES } from './fixtures.js'
 
 // threshold/maxDiffPixelRatio are in the 0..1 range (pixelmatch). Clock text
 // and freshness-age ticks change between runs; the small ratio absorbs them
@@ -30,6 +30,19 @@ test.describe('visual: theme matrix', () => {
         await openDetail(page, 'gpu-box')
         await page.waitForTimeout(1200)
         await expect(page).toHaveScreenshot(`detail-${theme}-desktop.png`, SNAP_OPTS)
+      })
+
+      // gufo host detail (add-gufo-support task 6.2): badge, gufo slot extras,
+      // engine telemetry blocks, API-synthesized live card. The gufo payloads
+      // are registered on top of the default mock (later routes win); the
+      // default portal baselines above stay byte-identical.
+      test(`detail gufo desktop ${theme}`, async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 900 })
+        await mockApi(page, { hosts: gufoHosts() })
+        await mockHostWs(page, 'gufo-box')
+        await openDetail(page, 'gufo-box')
+        await page.waitForTimeout(1200)
+        await expect(page).toHaveScreenshot(`detail-gufo-${theme}-desktop.png`, SNAP_OPTS)
       })
 
       test(`portal mobile ${theme}`, async ({ page }) => {

@@ -47,6 +47,84 @@
       </div>
     </div>
 
+    <!-- gufo telemetry (add-gufo-support D7): one block per data group, each
+         gated on its own key; namespaces are disjoint so no block ever
+         coexists with its basalt counterpart. -->
+    <div v-if="showGufoRow" class="grp-row">
+      <div v-if="gufoKvText !== ''" class="grp">
+        <div class="grp-title">{{ t('enginePanel.kv_cache') }}</div>
+        <div class="stat-row">
+          <div class="stat">
+            <div class="stat-k">{{ t('enginePanel.kv_used') }}</div>
+            <div class="stat-v mono">{{ gufoKvText }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="gufoQueue" class="grp">
+        <div class="grp-title">{{ t('enginePanel.queue') }}</div>
+        <div v-if="gufoQueue.empty" class="stat-v mono empty-ok">{{ t('enginePanel.queue_empty') }}</div>
+        <div v-else class="stat-row">
+          <div class="stat">
+            <div class="stat-k">{{ t('enginePanel.processing') }}</div>
+            <div class="stat-v mono">{{ fmtNum(gufoQueue.processing) }}</div>
+          </div>
+          <div class="stat">
+            <div class="stat-k">{{ t('enginePanel.deferred') }}</div>
+            <div class="stat-v mono">{{ fmtNum(gufoQueue.deferred) }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="gufoPrefixHit !== null" class="grp">
+        <div class="grp-title">{{ t('enginePanel.prefix_cache') }}</div>
+        <div class="stat-row">
+          <div class="stat">
+            <div class="stat-k">{{ t('enginePanel.hit_rate') }}</div>
+            <div class="stat-v mono">{{ formatPercent(gufoPrefixHit * 100, 1) }}</div>
+          </div>
+          <div class="stat">
+            <div class="stat-k">{{ t('enginePanel.queries') }}</div>
+            <div class="stat-v mono">{{ fmtNum(gufoPrefixCache.queries) }}</div>
+          </div>
+          <div class="stat">
+            <div class="stat-k">{{ t('enginePanel.hits') }}</div>
+            <div class="stat-v mono">{{ fmtNum(gufoPrefixCache.hits) }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="gufoLatencyRows.length" class="grp">
+        <div class="grp-title">{{ t('enginePanel.latency') }}</div>
+        <div class="stat-row">
+          <div v-for="r in gufoLatencyRows" :key="r[0]" class="stat">
+            <div class="stat-k">{{ r[0] }}</div>
+            <div class="stat-v mono">{{ r[1] }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="gufoHealthRows.length" class="grp">
+        <div class="grp-title">{{ t('enginePanel.health') }}</div>
+        <div class="stat-row">
+          <div v-for="r in gufoHealthRows" :key="r[0]" class="stat">
+            <div class="stat-k">{{ r[0] }}</div>
+            <div class="stat-v mono">{{ r[1] }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="gufoSpecRows.length" class="grp">
+        <div class="grp-title">{{ t('enginePanel.spec_decode') }}</div>
+        <div class="stat-row">
+          <div v-for="r in gufoSpecRows" :key="r[0]" class="stat">
+            <div class="stat-k">{{ r[0] }}</div>
+            <div class="stat-v mono">{{ r[1] }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div v-if="capabilityItems.length" class="grp">
       <div class="grp-title">{{ t('enginePanel.capabilities') }}</div>
       <div class="stat-row">
@@ -159,8 +237,21 @@ const st = computed(() => props.status || {})
 const tm = computed(() => props.telemetry || {})
 const live = computed(() => tm.value.live || {})
 const concurrency = computed(() => st.value.concurrency || {})
+// gufo telemetry namespace (add-gufo-support D5/D7): keys present only when
+// the backend had data; absent entirely for llama.cpp/basalt hosts.
+const gufo = computed(() => {
+  const g = tm.value.gufo
+  return g && typeof g === 'object' ? g : null
+})
 
-const hasAny = computed(() => nonEmpty(st.value) || nonEmpty(tm.value))
+// The whole section hides when no backend supplied data. An empty namespaced
+// object (e.g. telemetry = {gufo: {}}) carries no data and must not unhide it.
+const hasAny = computed(() => {
+  if (nonEmpty(st.value)) return true
+  const keys = Object.keys(tm.value)
+  if (keys.length === 1 && keys[0] === 'gufo') return nonEmpty(gufo.value)
+  return keys.length > 0
+})
 
 const stateKey = computed(() => {
   if (st.value.asleep) return 'asleep'
@@ -273,6 +364,16 @@ const fmtMs = (ms) => {
 }
 
 const totalsRows = computed(() => {
+  // gufo totals (D5): plain cumulative integers with locale grouping; the
+  // basalt branch below stays untouched for basalt/llama.cpp hosts.
+  const gt = gufo.value && gufo.value.totals
+  if (gt && typeof gt === 'object') {
+    const rows = []
+    if (isNum(gt.prompt)) rows.push([t('enginePanel.prompt_tokens'), fmtNum(gt.prompt)])
+    if (isNum(gt.cached)) rows.push([t('enginePanel.reused_cache'), fmtNum(gt.cached)])
+    if (isNum(gt.predicted)) rows.push([t('enginePanel.written_tokens'), fmtNum(gt.predicted)])
+    return rows
+  }
   const tt = tm.value.totals
   if (!tt || typeof tt !== 'object') return []
   if (!isNum(tt.requests) && !isNum(tt.prompt)) return []
@@ -361,6 +462,90 @@ const queueKnown = computed(() =>
 const showQueue = computed(() => queueRows.value.length > 0 || queueKnown.value)
 
 const requests = computed(() => (Array.isArray(tm.value.requests) ? tm.value.requests : []))
+
+// ---------------- gufo telemetry groups (D7) ----------------
+// Per-block presence gating exactly like the basalt branch: a group renders
+// only when its data key is present; values come only from the snapshot.
+
+// Queue: requests.processing/deferred. Explicit-empty-state rule: a zero-depth
+// queue renders as an explicit "empty" value instead of hiding the block.
+const gufoQueue = computed(() => {
+  const r = gufo.value && gufo.value.requests
+  if (!r || typeof r !== 'object') return null
+  if (!isNum(r.processing) && !isNum(r.deferred)) return null
+  const processing = isNum(r.processing) ? r.processing : 0
+  const deferred = isNum(r.deferred) ? r.deferred : 0
+  return { processing, deferred, empty: processing <= 0 && deferred <= 0 }
+})
+
+// KV usage: kv_usage fraction → percentage.
+const gufoKvText = computed(() => {
+  const g = gufo.value
+  if (!g || !isNum(g.kv_usage)) return ''
+  return formatPercent(g.kv_usage * 100, 1)
+})
+
+// Prefix cache: hit rate shown only when queries > 0; raw counts as detail.
+const gufoPrefixCache = computed(() => {
+  const p = gufo.value && gufo.value.prefix_cache
+  return p && typeof p === 'object' ? p : null
+})
+const gufoPrefixHit = computed(() => {
+  const p = gufoPrefixCache.value
+  if (!p || !isNum(p.queries) || p.queries <= 0) return null
+  const hits = isNum(p.hits) ? p.hits : 0
+  return hits / p.queries
+})
+
+// Latency means (seconds); hidden entirely when the latency key is absent.
+const gufoLatencyRows = computed(() => {
+  const l = gufo.value && gufo.value.latency
+  if (!l || typeof l !== 'object') return []
+  const unit = t('units.s')
+  const defs = [
+    [t('enginePanel.th_ttft'), l.ttft_s],
+    [t('enginePanel.itl'), l.itl_s],
+    [t('enginePanel.e2e'), l.e2e_s],
+    [t('enginePanel.queue_delay'), l.queue_s]
+  ]
+  return defs
+    .filter(([, v]) => isNum(v))
+    .map(([label, v]) => [label, `${formatNumber(v, { maximumFractionDigits: 2 })} ${unit}`])
+})
+
+// Health counters: device losses + preemptions (cumulative, 0 is real data).
+const gufoHealthRows = computed(() => {
+  const g = gufo.value
+  if (!g) return []
+  const rows = []
+  if (isNum(g.device_lost)) rows.push([t('enginePanel.device_lost'), fmtNum(g.device_lost)])
+  if (isNum(g.preemptions)) rows.push([t('enginePanel.preemptions'), fmtNum(g.preemptions)])
+  return rows
+})
+
+// Spec-decode counters: rounds / proposed / accepted.
+const gufoSpecRows = computed(() => {
+  const g = gufo.value
+  if (!g) return []
+  const s = g.spec
+  if (!s || typeof s !== 'object') return []
+  const rows = []
+  if (isNum(s.rounds)) rows.push([t('enginePanel.spec_rounds'), fmtNum(s.rounds)])
+  if (isNum(s.proposed)) rows.push([t('enginePanel.spec_proposed'), fmtNum(s.proposed)])
+  if (isNum(s.accepted)) rows.push([t('enginePanel.spec_accepted'), fmtNum(s.accepted)])
+  return rows
+})
+
+const showGufoRow = computed(() =>
+  !!(gufo.value && (
+    gufoKvText.value !== '' ||
+    gufoQueue.value !== null ||
+    gufoPrefixHit.value !== null ||
+    gufoLatencyRows.value.length > 0 ||
+    gufoHealthRows.value.length > 0 ||
+    gufoSpecRows.value.length > 0
+  ))
+)
 </script>
 
 <style scoped>

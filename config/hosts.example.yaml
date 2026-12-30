@@ -22,9 +22,10 @@ hosts:
       interval: 1.0           # /slots 轮询间隔（秒）
       slow_interval: 30.0     # /props + /v1/models 轮询间隔（秒）
       timeout: 3.0
-      # backend: auto               # 推理后端类型：auto | llamacpp | basalt
-                                    # auto = 按 /health 的 service 字段自动探测；默认 auto
-                                    # basalt 服务器推荐用 basalt: 区块（见下方示例）；
+      # backend: auto               # 推理后端类型：auto | llamacpp | basalt | gufo
+                                    # auto = 先按 /health 的 service 字段探测 basalt，
+                                    # 再按 /v1/models 的 owned_by 探测 gufo；默认 auto
+                                    # basalt/gufo 服务器推荐用 basalt:/gufo: 区块（见下方示例）；
                                     # backend 字段保留为显式/旧式覆盖方式
     ssh:
       host: ai.lan
@@ -70,3 +71,30 @@ hosts:
   #     password: ${AI_SSH_PASS}
   #   process:
   #     name: basalt             # 进程名（pgrep -x）
+
+  # gufo 主机示例：gufo: 区块是 llama: 的规范化别名（字段 schema 相同，backend
+  # 强制为 gufo；auto 探测时 gufo 的 definitive-маркер — /v1/models 的
+  # owned_by，/health 与 llama.cpp 相同）。与 llama:/basalt: 互斥；区块内不支持
+  # backend 字段。gufo 日志写文件（log.source: file）：未被识别的行会被无害跳过，
+  # 实时任务状态由 /slots API 合成承载（慢周期还拉 /metrics 遥测）。
+  # - id: gufo1
+  #   name: Gufo 主机 (gufo.lan)
+  #   gufo:
+  #     host: gufo.lan             # gufo 服务器地址（支持 IPv6 字面量）
+  #     port: 8080
+  #     # path: v1/gufo            # 可选 URL 前缀（语义同 llama.path）
+  #     interval: 1.0              # /slots 轮询间隔（秒）
+  #     slow_interval: 30.0        # /props + /v1/models + /metrics 轮询间隔（秒）
+  #     timeout: 3.0
+  #   ssh:
+  #     host: gufo.lan
+  #     user: root
+  #     password: ${AI_SSH_PASS}
+  #   process:
+  #     name: gufo-server          # 进程名（pgrep -x）
+  #   log:
+  #     source: file               # gufo 日志写文件（非 systemd journal）
+  #     path: /var/log/gufo/*.log  # gufo 日志文件；未识别的行无害跳过，
+  #                                 # 实时状态由 /slots API 合成（log 仅为次级来源）
+  #     follow: true
+  #     catchup_sec: 30

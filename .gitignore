@@ -38,3 +38,6 @@ frontend/playwright-report/
 
 # OpenCode runtime state
 .omo/
+
+# gufo QA scratch (payload captures, local QA instance dir)
+.gufo-probe/

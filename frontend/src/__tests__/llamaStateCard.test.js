@@ -13,10 +13,13 @@ function baseLog(available) {
   }
 }
 
-function mountCard({ backendType, available }) {
+function mountCard({ backendType, available, synthesized }) {
+  const log = baseLog(available)
+  // gufo hosts: the backend marks API-synthesized state additively (D10).
+  if (synthesized) log.synthesized = true
   return mount(LlamaStateCard, {
     props: {
-      log: baseLog(available),
+      log,
       online: true,
       slots: [],
       backendType,
@@ -46,6 +49,26 @@ describe('4.3 data-source badge', () => {
   it('keeps the API label for basalt even when log.available is false', () => {
     const wrapper = mountCard({ backendType: 'basalt', available: false })
     expect(wrapper.find('.badge').text()).toBe('API')
+  })
+
+  it('labels gufo API-synthesized state as API (synthesized marker)', () => {
+    const wrapper = mountCard({ backendType: 'gufo', available: true, synthesized: true })
+    expect(wrapper.find('.badge').text()).toBe('API')
+  })
+
+  it('labels gufo real-log state as Log Live when the synthesis marker is absent', () => {
+    const wrapper = mountCard({ backendType: 'gufo', available: true })
+    expect(wrapper.find('.badge').text()).toBe('Log Live')
+  })
+
+  it('labels gufo missing-log state as Fallback without the synthesis marker', () => {
+    const wrapper = mountCard({ backendType: 'gufo', available: false })
+    expect(wrapper.find('.badge').text()).toBe('Fallback')
+  })
+
+  it('ignores a synthesized marker for non-gufo backends (rules unchanged)', () => {
+    const wrapper = mountCard({ backendType: 'llamacpp', available: true, synthesized: true })
+    expect(wrapper.find('.badge').text()).toBe('Log Live')
   })
 
   it('renders localized labels in en/ru/zh for all three source kinds', async () => {

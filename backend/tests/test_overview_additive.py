@@ -12,6 +12,8 @@
 Запуск из корня репозитория:
     python -m pytest backend/tests/test_overview_additive.py -q
 """
+import asyncio
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -100,3 +102,63 @@ def test_snapshot_exposes_push_interval():
     """D-1: окно агрегации для квалификаторов hero берётся из push_interval."""
     m = _monitor()
     assert m.snapshot()["push_interval"] == 1.0
+
+
+# ---------------------------------------------------------------------------
+# gufo (add-gufo-support): telemetry — additive-ключ присутствует всегда
+# ---------------------------------------------------------------------------
+class _Text:
+    """Маркер route-значения: текстовое тело (gufo /metrics)."""
+
+    def __init__(self, text):
+        self.text = text
+
+
+class _FakeResp:
+    def __init__(self, payload, status=200, text=None):
+        self._payload = payload
+        self.status_code = status
+        self.text = text
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError("HTTP %d" % self.status_code)
+
+    def json(self):
+        return self._payload
+
+
+class _FakeClient:
+    def __init__(self, routes):
+        self.routes = dict(routes)
+
+    async def get(self, url):
+        r = self.routes.get(url)
+        if isinstance(r, _Text):
+            return _FakeResp(None, text=r.text)
+        return _FakeResp(r)
+
+    async def aclose(self):
+        pass
+
+
+def test_snapshot_telemetry_key_always_present():
+    """llamacpp/basalt: telemetry существует, но пуста (контракт формы —
+    ключ additive и есть у всех бекендов)."""
+    for backend in ("llamacpp", "basalt"):
+        m = _monitor(backend=backend)
+        assert m.snapshot()["llama"]["telemetry"] == {}
+
+
+def test_snapshot_telemetry_gufo_populated_after_slow_cycle():
+    """gufo: slow-цикл /metrics заполняет telemetry == {"gufo": {...}}
+    (точная форма curated-словаря — контракт фронтенд-лейна)."""
+    m = _monitor(backend="gufo")
+    body = ("llamacpp:spec_decode_num_draft_tokens_total 100\n"
+            "llamacpp:spec_decode_num_accepted_tokens_total 90\n")
+    m.llama._client = _FakeClient({"/props": {}, "/v1/models": {"data": []},
+                                   "/metrics": _Text(body)})
+    asyncio.run(m.llama._poll_slow(1000.0))
+    t = m.snapshot()["llama"]["telemetry"]
+    assert set(t.keys()) == {"gufo"}
+    assert t["gufo"]["spec"] == {"proposed": 100, "accepted": 90}

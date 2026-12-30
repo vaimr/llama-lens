@@ -20,7 +20,7 @@
           <span class="v mono" :class="ctxClass(slot)">{{ ctxText(slot) }}</span>
         </div>
         <div class="kv"><span class="k">{{ t('slotTable.speculative_decoding') }}</span><span class="v mono">{{ slot.speculative ? t('slotTable.enabled') : '—' }}</span></div>
-        <div v-if="draftRate(slot) !== null" class="kv"><span class="k">{{ t('slotTable.draft_acceptance') }}</span><span class="v mono">{{ draftRate(slot).toFixed(1) }}%</span></div>
+        <div v-if="draftRate(slot) !== null" class="kv"><span class="k">{{ t('slotTable.draft_acceptance') }}</span><span class="v mono">{{ draftRate(slot).toFixed(1) }}%{{ draftRoundsSuffix(slot) }}</span></div>
         <div v-if="slot.ttft_s !== null && slot.ttft_s !== undefined" class="kv"><span class="k">{{ t('slotTable.ttft') }}</span><span class="v mono">{{ Number(slot.ttft_s).toFixed(2) }} s</span></div>
       </div>
 
@@ -157,14 +157,40 @@ function paramRows(slot) {
   return rows
 }
 
-// --- Basalt-native fields: rendered only when present on the slot ---
-// Draft acceptance rate = drafts_accepted / drafts_offered (shown when drafts were offered)
+// --- Draft acceptance rate (design D7): basalt-native fields win when drafts
+// were offered; else the gufo vocabulary (draft_proposed/draft_accepted) when
+// drafts were proposed. The two vocabularies are disjoint in practice and the
+// priority order keeps them disjoint by construction — one vocabulary per slot.
 function draftRate(slot) {
   const offered = slot.drafts_offered
   const accepted = slot.drafts_accepted
-  if (offered === null || offered === undefined || offered <= 0) return null
-  if (accepted === null || accepted === undefined) return null
-  return (accepted / offered) * 100
+  if (offered !== null && offered !== undefined && offered > 0) {
+    if (accepted === null || accepted === undefined) return null
+    return (accepted / offered) * 100
+  }
+  const proposed = slot.draft_proposed
+  const gAccepted = slot.draft_accepted
+  if (proposed !== null && proposed !== undefined && proposed > 0) {
+    if (gAccepted === null || gAccepted === undefined) return null
+    return (gAccepted / proposed) * 100
+  }
+  return null
+}
+// gufo draft-rounds count, rendered alongside acceptance only while the gufo
+// vocabulary is active (basalt fields present → nothing, one vocabulary per slot).
+// Rendered as a plain suffix string so basalt rows stay byte-identical.
+function draftRounds(slot) {
+  const offered = slot.drafts_offered
+  if (offered !== null && offered !== undefined && offered > 0) return null
+  const proposed = slot.draft_proposed
+  if (proposed === null || proposed === undefined || proposed <= 0) return null
+  const r = slot.draft_rounds
+  return typeof r === 'number' && Number.isFinite(r) && r >= 0 ? r : null
+}
+function draftRoundsSuffix(slot) {
+  const r = draftRounds(slot)
+  if (r === null) return ''
+  return ` · ${t('slotTable.draft_rounds', { n: r })}`
 }
 // Context composition stacked bar (design D-4): only segments the backend
 // actually supplies are rendered; unknown cached count is hidden, never zero-filled.
@@ -227,6 +253,13 @@ function acceptanceFraction(slot) {
   if (typeof offered === 'number' && offered > 0 &&
       typeof accepted === 'number' && Number.isFinite(accepted)) {
     return accepted / offered
+  }
+  // gufo vocabulary (only when basalt fields do not win — same priority as draftRate)
+  const proposed = slot.draft_proposed
+  const gAccepted = slot.draft_accepted
+  if (typeof proposed === 'number' && proposed > 0 &&
+      typeof gAccepted === 'number' && Number.isFinite(gAccepted)) {
+    return gAccepted / proposed
   }
   const pos = acceptPositions(slot)
   if (!pos.length) return null

@@ -15,6 +15,12 @@ basalt не ведёт журнал llama-server → LogPoller недоступ�
   basalt online; offline tick пишет None (разрыв); llamacpp не тронут;
 - синтез не мутирует log_poller.state.
 
+gufo (add-gufo-support, design D10): тот же синтез из gufo-слотов —
+phase prompt_processing/decoding/idle, id_task, нормализованный decoded,
+дифференциальная tg_tps, prompt-прогресс; additive-маркер "synthesized";
+приоритет распознанных строк журнала; tick пушит ctx_used (gate — basalt);
+mtp fire/recover через alerts.py на синтезированном значении из ring.
+
 Запуск из корня репозитория:
     python -m pytest backend/tests/test_monitor_basalt_synthesis.py -q
 """
@@ -43,9 +49,10 @@ def _monitor(backend="basalt"):
 
 
 class _FakeResp:
-    def __init__(self, payload, status=200):
+    def __init__(self, payload, status=200, text=None):
         self._payload = payload
         self.status_code = status
+        self.text = text
 
     def raise_for_status(self):
         if self.status_code >= 400:
@@ -53,6 +60,13 @@ class _FakeResp:
 
     def json(self):
         return self._payload
+
+
+class _Text:
+    """Маркер route-значения: текстовое тело (gufo /metrics)."""
+
+    def __init__(self, text):
+        self.text = text
 
 
 class _FakeClient:
@@ -65,6 +79,8 @@ class _FakeClient:
             raise r
         if r is None:
             raise RuntimeError("no fake route for %s" % url)
+        if isinstance(r, _Text):
+            return _FakeResp(None, text=r.text)
         return _FakeResp(r)
 
     async def aclose(self):
@@ -267,3 +283,165 @@ def test_llamacpp_tick_pushes_ctx():
     m.llama.state["ctx"] = {"used": 500, "total": 1000}
     m._tick_once(1000.0)
     assert m.ring_llama.get("ctx_used") == [(1000.0, 500)]
+
+
+# ---------------------------------------------------------------------------
+# gufo: синтез live-state из API (add-gufo-support, design D10, task 4.1)
+# ---------------------------------------------------------------------------
+def _gslot(sid=0, processing=True, decoded=100, prompt=200, processed=200,
+           prompt_ms=0.0, task_id=42, n_ctx=1000, **kw):
+    """Синтетический слот в форме gufo /slots (живой захват 0.45.0)."""
+    s = {
+        "id": sid, "n_ctx": n_ctx, "speculative": False,
+        "is_processing": processing,
+        "id_task": task_id if processing else -1,
+        "task_id": task_id if processing else -1,
+        "state": 1 if processing else 0,
+        "n_prompt_tokens": prompt, "n_prompt_tokens_cache": 0,
+        "n_prompt_tokens_processed": processed, "prompt_ms": prompt_ms,
+        "predicted_ms": 0, "draft_rounds": 0, "draft_proposed": 0,
+        "draft_accepted": 0, "prompt": "", "model": "qwen3.8-flash-next",
+        "next_token": [{"has_next_token": False, "has_new_line": False,
+                        "n_remain": -1, "n_decoded": decoded}],
+    }
+    s.update(kw)
+    return s
+
+
+def _metrics_body(proposed, accepted):
+    return ("llamacpp:spec_decode_num_draft_tokens_total %d\n"
+            "llamacpp:spec_decode_num_accepted_tokens_total %d\n"
+            % (proposed, accepted))
+
+
+def _slow(m, metrics_text, now=1000.0):
+    """Один gufo slow-цикл: /props + /v1/models пусты, /metrics — тело."""
+    m.llama._client = _FakeClient({"/props": {}, "/v1/models": {"data": []},
+                                   "/metrics": _Text(metrics_text)})
+    asyncio.run(m.llama._poll_slow(now))
+
+
+def test_gufo_log_available_and_synthesized_marker():
+    """gufo без распознанных строк журнала: available=True + additive
+    маркер synthesized=True (dataSourceKind фронтенда)."""
+    m = _monitor(backend="gufo")
+    _poll(m, [_gslot()], now=1000.0)
+    log = _log(m)
+    assert log["available"] is True
+    assert log["synthesized"] is True
+
+
+def test_gufo_state_decoding():
+    """Декодирующий слот: phase=decoding, n_decoded из нормализованного
+    счётчика, tg_tps — дифференциальная скорость поллера, task_id — id_task."""
+    m = _monitor(backend="gufo")
+    _poll(m, [_gslot(decoded=100)], now=1000.0)
+    _poll(m, [_gslot(decoded=150)], now=1001.0)
+    st = _log(m)["state"]
+    assert st["phase"] == "decoding"
+    assert st["n_decoded"] == 150
+    assert st["tg_tps"] == 50.0   # (150-100)/1s — скорость поллера
+    assert st["tg_3s_tps"] == 50.0
+    assert st["task_id"] == 42    # серверный id_task
+
+
+def test_gufo_state_prompt_processing():
+    """processed < prompt → prompt_processing: прогресс/скорость/итого/elapsed."""
+    m = _monitor(backend="gufo")
+    _poll(m, [_gslot(prompt=200, processed=100, prompt_ms=2500.0)],
+          now=1000.0)
+    st = _log(m)["state"]
+    assert st["phase"] == "prompt_processing"
+    assert st["prompt_progress"] == 0.5
+    assert st["prompt_total_tokens"] == 200
+    assert st["prompt_elapsed_s"] == 2.5  # prompt_ms / 1000
+    assert st["task_id"] == 42
+
+
+def test_gufo_state_idle_zeros_no_stale_values():
+    """Нет активного слота → idle-нули, без устаревших значений задачи."""
+    m = _monitor(backend="gufo")
+    _poll(m, [_gslot(processing=True, decoded=100)], now=1000.0)
+    _poll(m, [_gslot(processing=False, decoded=0, prompt=0, processed=0)],
+          now=1001.0)
+    st = _log(m)["state"]
+    assert st["phase"] == "idle"
+    assert st["task_id"] is None
+    assert st["n_decoded"] == 0
+    assert st["tg_tps"] is None
+    assert st["tg_3s_tps"] is None
+
+
+def test_gufo_log_priority_when_lines_recognized():
+    """Распознанные строки журнала приоритетны: live log-state → синтез
+    НЕ применяется (spec: Recognized lines take over)."""
+    m = _monitor(backend="gufo")
+    _poll(m, [_gslot()], now=1000.0)
+    m.log_poller.state["available"] = True
+    m.log_poller.state["state"]["phase"] = "decoding"
+    m.log_poller.state["state"]["tg_3s_tps"] = 12.0
+    log = _log(m)
+    assert "synthesized" not in log  # источник — журнал, не синтез
+    assert log["state"]["phase"] == "decoding"
+    assert log["state"]["tg_3s_tps"] == 12.0  # значение журнала, не API
+
+
+def test_gufo_speed_source_api_when_synthesized():
+    """Честная маркировка источника: без распознанных строк — "api"."""
+    m = _monitor(backend="gufo")
+    _poll(m, [_gslot(decoded=100)], now=1000.0)
+    _poll(m, [_gslot(decoded=150)], now=1001.0)
+    snap = m.snapshot()
+    assert snap["llama"]["speed_source"] == "api"
+    assert snap["llama"]["log"]["synthesized"] is True
+
+
+def test_gufo_synthesis_does_not_mutate_log_poller_state():
+    m = _monitor(backend="gufo")
+    _poll(m, [_gslot()], now=1000.0)
+    m.snapshot()
+    raw = m.log_poller.state
+    assert raw["available"] is False
+    assert raw["state"]["phase"] == "idle"
+    assert "synthesized" not in raw
+
+
+def test_gufo_mtp_acceptance_from_ring():
+    """mtp-блок синтезированного log: доля 0–1 из ring (пуш поллера из
+    /metrics-дельт), accepted/generated/mean_len = None."""
+    m = _monitor(backend="gufo")
+    _poll(m, [_gslot()], now=1000.0)
+    _slow(m, _metrics_body(100, 70), now=1000.0)   # база
+    _slow(m, _metrics_body(200, 140), now=1030.0)  # дельта 70/100 = 0.7
+    mtp = _log(m)["mtp"]
+    assert mtp["acceptance"] == 0.7
+    assert mtp["accepted"] is None
+    assert mtp["generated"] is None
+    assert mtp["mean_len"] is None
+
+
+def test_gufo_alerts_mtp_fire_and_recover():
+    """Инвертная проверка mtp (alerts.py не тронут) на синтезированном
+    значении: 70% → warn; 90% → восстановление."""
+    m = _monitor(backend="gufo")
+    _poll(m, [_gslot()], now=1000.0)
+    _slow(m, _metrics_body(100, 70), now=1000.0)
+    _slow(m, _metrics_body(200, 140), now=1030.0)  # acceptance 0.70
+    m._tick_once(1031.0)  # продакшн-цикл: снапшот пересобирается каждый tick
+    alerts = {a["metric"]: a for a in m.snapshot()["alerts"]}
+    assert alerts["mtp"]["level"] == "warn"  # 70% <= 80 (inverted), >= 65
+    assert alerts["mtp"]["value"] == 70.0
+    # восстановление: дельта 90/100 = 0.90 → 90% > 80 → алерта нет
+    _slow(m, _metrics_body(300, 230), now=1060.0)
+    m._tick_once(1061.0)
+    alerts = {a["metric"]: a for a in m.snapshot()["alerts"]}
+    assert "mtp" not in alerts
+
+
+def test_gufo_tick_pushes_ctx():
+    """gufo: tick пушит ctx_used как llamacpp (gate — только basalt)."""
+    m = _monitor(backend="gufo")
+    _poll(m, [_gslot(prompt=300, processed=300, decoded=200)], now=1000.0)
+    m._tick_once(1001.0)
+    # ctx_used gufo-математики: 300 prompt + 200 decoded = 500
+    assert m.ring_llama.get("ctx_used") == [(1001.0, 500)]

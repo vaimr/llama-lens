@@ -42,6 +42,13 @@ def test_explicit_llamacpp(tmp_path):
     assert cfg.hosts[0].llama.backend == "llamacpp"
 
 
+def test_explicit_gufo(tmp_path):
+    """add-gufo-support: llama.backend: gufo — легитимное значение
+    (явный override вместо именованной секции gufo:)."""
+    cfg = _load(tmp_path, "      backend: gufo\n")
+    assert cfg.hosts[0].llama.backend == "gufo"
+
+
 # ---------------------------------------------------------------------------
 # Значение по умолчанию
 # ---------------------------------------------------------------------------

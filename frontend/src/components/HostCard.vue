@@ -203,10 +203,11 @@ const cardLevel = computed(() => alertLevel(props.host.alerts, ''))
 const cardClass = computed(() => (cardLevel.value === 'danger' ? 'card-danger' : cardLevel.value === 'warn' ? 'card-warn' : ''))
 const speedLevel = computed(() => (props.host.online ? '' : 'muted'))
 
-// backend_type 是后端新增的可选字段（"llamacpp" | "basalt"）；旧 payload 无此键时不渲染徽章
+// backend_type 是后端新增的可选字段（"llamacpp" | "basalt" | "gufo"）；旧 payload 无此键时不渲染徽章
 const backendLabel = computed(() => {
   const b = props.host.backend_type
   if (b === 'basalt') return t('backend.basalt')
+  if (b === 'gufo') return t('backend.gufo')
   if (b === 'llamacpp') return t('backend.llamacpp')
   return ''
 })

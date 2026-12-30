@@ -20,6 +20,7 @@ import httpx
 from ..config import HostConfig
 from ..events import EventDetector
 from ..store import RingBuffer
+from ._modality import modalities as _modalities
 from ._url import base_url
 
 log = logging.getLogger("llamalens.basalt")
@@ -40,21 +41,6 @@ def _as_float(v: Any, default: float = 0.0) -> float:
         return float(v)
     except (TypeError, ValueError):
         return default
-
-
-def _modalities(m: Any) -> Dict[str, bool]:
-    """modalities → {vision, video, audio}。
-
-    basalt /props 给出 dict（{"vision": true, ...}），/v1/models 的
-    architecture.input_modalities 给出 list（["text", "image", ...]）；两种形状都容忍。
-    """
-    if isinstance(m, dict):
-        return {"vision": bool(m.get("vision")),
-                "video": bool(m.get("video")),
-                "audio": bool(m.get("audio"))}
-    if isinstance(m, list):
-        return {"vision": "image" in m, "video": "video" in m, "audio": "audio" in m}
-    return {"vision": False, "video": False, "audio": False}
 
 
 class _SlotState:

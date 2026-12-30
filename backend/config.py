@@ -88,7 +88,7 @@ class LlamaCfg:
     interval: float = 1.0        # /slots 轮询间隔（秒）
     slow_interval: float = 30.0  # /props + /v1/models 轮询间隔（秒）
     timeout: float = 3.0         # 单次请求超时
-    backend: str = "auto"        # 推理后端类型：auto | llamacpp | basalt
+    backend: str = "auto"        # 推理后端类型：auto | llamacpp | basalt | gufo
 
 
 @dataclass
@@ -159,20 +159,22 @@ def _norm_path(p) -> str:
 
 
 def _build_llama(d: dict, force_backend: Optional[str] = None) -> LlamaCfg:
-    """从 llama:/basalt: 区块构建 LlamaCfg。
+    """从 llama:/basalt:/gufo: 区块构建 LlamaCfg。
 
-    force_backend="basalt"（basalt: 区块）：不支持 backend 字段，
-    后端类型由区块名确定。
+    force_backend="basalt"|"gufo"（同名区块）：不支持 backend 字段，
+    后端类型由区块名确定（区块是该 llama: 区块的规范化别名）。
     """
     d = d or {}
     if force_backend is not None:
         if "backend" in d:
-            raise ValueError("basalt 区块不支持 backend 字段：后端类型由区块名 basalt 确定")
+            raise ValueError("%s 区块不支持 backend 字段：后端类型由区块名 %s 确定"
+                             % (force_backend, force_backend))
         backend = force_backend
     else:
         backend = str(d.get("backend", "auto")).lower()
-        if backend not in ("auto", "llamacpp", "basalt"):
-            raise ValueError("llama.backend 仅支持 auto | llamacpp | basalt，当前: %s" % backend)
+        if backend not in ("auto", "llamacpp", "basalt", "gufo"):
+            raise ValueError("llama.backend 仅支持 auto | llamacpp | basalt | gufo，"
+                             "当前: %s" % backend)
     return LlamaCfg(
         host=d.get("host", ""),
         port=int(d.get("port", 8080)),
@@ -220,21 +222,25 @@ def _build_host(d: dict, global_t: dict) -> HostConfig:
     host_id = d.get("id")
     if not host_id:
         raise ValueError("hosts 条目缺少 id 字段")
-    # 推理服务器区块：llama: 与 basalt: 互斥；basalt: 是 llama: 的规范化别名
-    # （同一 LlamaCfg，backend 强制为 basalt）。值为 None（如 llama: null）
-    # 视为区块不存在。
-    llama_raw = d.get("llama")
-    basalt_raw = d.get("basalt")
-    if llama_raw is not None and basalt_raw is not None:
-        raise ValueError("hosts 条目 %s: llama: 与 basalt: 不能同时配置，请只保留一个" % host_id)
-    if basalt_raw is not None:
-        if not isinstance(basalt_raw, dict):
-            raise ValueError("hosts 条目 %s: basalt: 必须是映射（键值对）" % host_id)
-        llama_cfg = _build_llama(basalt_raw, force_backend="basalt")
+    # 推理服务器区块：llama: / basalt: / gufo: 至多配置一个；basalt: 与 gufo:
+    # 是 llama: 的规范化别名（同一 LlamaCfg，backend 强制为区块名）。
+    # 值为 None（如 llama: null）视为区块不存在。
+    sections = [("llama", d.get("llama")),
+                ("basalt", d.get("basalt")),
+                ("gufo", d.get("gufo"))]
+    present = [(name, raw) for name, raw in sections if raw is not None]
+    if len(present) > 1:
+        raise ValueError("hosts 条目 %s: %s 不能同时配置，请只保留一个"
+                         % (host_id, " 与 ".join("%s:" % name for name, _ in present)))
+    llama_raw = None
+    if present:
+        name, raw = present[0]
+        if not isinstance(raw, dict):
+            raise ValueError("hosts 条目 %s: %s: 必须是映射（键值对）" % (host_id, name))
+        llama_cfg = _build_llama(raw) if name == "llama" else _build_llama(
+            raw, force_backend=name)
     else:
-        if llama_raw is not None and not isinstance(llama_raw, dict):
-            raise ValueError("hosts 条目 %s: llama: 必须是映射（键值对）" % host_id)
-        llama_cfg = _build_llama(llama_raw)
+        llama_cfg = _build_llama(None)
     proc = d.get("process")
     if isinstance(proc, dict):
         process_name = proc.get("name", "llama-server")

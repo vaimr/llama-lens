@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import BarCard from '../components/BarCard.vue'
 import { locale, setLocale, t } from '../i18n'
 import {
-  composeSpeedQualifiers, speedHeatRatio, speedHeatColor
+  composeSpeedQualifiers, speedHeatRatio, speedHeatColor, dataSourceKind
 } from '../presentation'
 import { heatColor, heatRamp, chartTheme, setTheme } from '../theme'
 import {
@@ -196,5 +196,26 @@ describe('2.3 micro-charts', () => {
     // line stays in place (no layout shift); only the hover state ends
     expect(wrapper.find('.barcard-readout').classes()).not.toContain('hover')
     expect(wrapper.find('.barcard-readout').text()).not.toContain('30s ago')
+  })
+})
+
+describe('dataSourceKind (task 5.4: gufo synthesis marker)', () => {
+  it('keeps basalt always API and other backends unchanged', () => {
+    expect(dataSourceKind({ logAvailable: true, backendType: 'basalt' })).toBe('api')
+    expect(dataSourceKind({ logAvailable: false, backendType: 'basalt' })).toBe('api')
+    expect(dataSourceKind({ logAvailable: true, backendType: 'llamacpp' })).toBe('log')
+    expect(dataSourceKind({ logAvailable: false, backendType: 'llamacpp' })).toBe('fallback')
+    expect(dataSourceKind({ logAvailable: false, backendType: '' })).toBe('fallback')
+    // the marker never changes non-gufo outcomes
+    expect(dataSourceKind({ logAvailable: true, backendType: 'llamacpp', logSynthesized: true })).toBe('log')
+  })
+
+  it('maps gufo by synthesis marker first, then log availability', () => {
+    expect(dataSourceKind({ logAvailable: true, backendType: 'gufo', logSynthesized: true })).toBe('api')
+    expect(dataSourceKind({ logAvailable: false, backendType: 'gufo', logSynthesized: true })).toBe('api')
+    expect(dataSourceKind({ logAvailable: true, backendType: 'gufo' })).toBe('log')
+    expect(dataSourceKind({ logAvailable: true, backendType: 'gufo', logSynthesized: false })).toBe('log')
+    expect(dataSourceKind({ logAvailable: false, backendType: 'gufo' })).toBe('fallback')
+    expect(dataSourceKind({ logAvailable: false, backendType: 'gufo', logSynthesized: false })).toBe('fallback')
   })
 })

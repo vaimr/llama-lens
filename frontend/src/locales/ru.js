@@ -18,7 +18,8 @@ export default {
   },
   backend: {
     llamacpp: 'llama.cpp',
-    basalt: 'basalt'
+    basalt: 'basalt',
+    gufo: 'gufo'
   },
   portal: {
     no_hosts: 'Нет подключённых хостов',
@@ -159,6 +160,7 @@ export default {
     system_label: 'Система',
     trend_llama: 'llama',
     trend_basalt: 'basalt',
+    trend_gufo: 'gufo',
     qualifier_window_tick: 'последние {seconds} с',
     qualifier_window_log: 'среднее 3 с',
     qualifier_slots_scope: '{active}/{total} слотов занято',
@@ -304,7 +306,24 @@ export default {
     th_output: 'Выход',
     th_rate: 'tok/s',
     th_draft: 'Черновик',
-    slot_n: 'Слот {n}'
+    slot_n: 'Слот {n}',
+    // gufo telemetry groups (add-gufo-support D7)
+    processing: 'обрабатывается',
+    deferred: 'отложено',
+    prefix_cache: 'Кэш префиксов',
+    hit_rate: 'Доля попаданий',
+    queries: 'Запросы',
+    hits: 'Попадания',
+    latency: 'Задержки',
+    itl: 'ITL',
+    e2e: 'E2E',
+    queue_delay: 'Задержка очереди',
+    health: 'Состояние',
+    device_lost: 'Потери устройств',
+    spec_decode: 'Спекулятивное декодирование',
+    spec_rounds: 'Раунды',
+    spec_proposed: 'Предложено',
+    spec_accepted: 'Принято'
   },
   modelInfo: {
     title: 'Модель',
@@ -357,7 +376,8 @@ export default {
     accept_positions: 'Принятие по позициям',
     position_n: 'позиция {n}',
     tokens_per_step: 'Токенов / шаг',
-    accept_history: 'История принятия черновиков'
+    accept_history: 'История принятия черновиков',
+    draft_rounds: '{n} раундов черновиков'
   },
   topBar: {
     back: 'Назад',

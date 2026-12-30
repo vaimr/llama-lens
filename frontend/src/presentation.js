@@ -54,8 +54,11 @@ export function formatAge(seconds, t) {
 
 // Data-source badge (design D-8): three derived labels
 // log stream / API-synthesized / slot-diff fallback.
-export function dataSourceKind({ logAvailable, backendType, speedSource }) {
+// logSynthesized (optional): true when the backend marks the log state as
+// API-synthesized (add-gufo-support D10); only gufo consults it.
+export function dataSourceKind({ logAvailable, backendType, speedSource, logSynthesized }) {
   if (backendType === 'basalt') return 'api'
+  if (backendType === 'gufo') return logSynthesized ? 'api' : (logAvailable ? 'log' : 'fallback')
   if (logAvailable) return 'log'
   return 'fallback'
 }
