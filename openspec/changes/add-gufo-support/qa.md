@@ -108,15 +108,16 @@
 `qa2-portal.png` · `qa2-detail-hero.png` · `qa2-detail-engine.png`
 (this directory).
 
-### Post-deploy follow-up (process panel naming)
+### Post-deploy follow-up (process panel naming) — RESOLVED
 
 Redeployed build verified: bundle carries the parameterized strings and the
 payload exposes `host_metrics.process.name` (default `gufo` for gufo hosts —
-the config line was removed and the new default applied). The panel still
-reports not-found because the containerized runtime renames the process comm:
-the live Top-CPU table shows the inference process as **`.gufo-wrapped`**
-(pid 313987, ~104% CPU, 13.9 GB RSS) — so `pgrep -x gufo` legitimately finds
-nothing. Resolution is config-only: `process.name: .gufo-wrapped` (verified via
-the host Top-CPU comm; documented as a comment in `hosts.example.yaml` and an
-AGENTS.md gotcha). With the correct comm the panel fills PID/CPU/RAM/threads
-and cmdline-derived port/model, also silencing the `model_paths=[]` warning.
+the config line was removed and the new default applied). The panel initially
+still reported not-found because the containerized runtime renames the process
+comm: the live Top-CPU table shows the inference process as **`.gufo-wrapped`**
+— so `pgrep -x gufo` legitimately finds nothing (the user's original
+observation was correct). Config-only resolution `process.name: .gufo-wrapped`,
+confirmed live after restart: `found: true`, pid 313987, RSS 13 935 MB,
+142 threads, port 8080 parsed from cmdline, realtime CPU ~105%, uptime 12:58,
+and `_model_paths` now maps the pid to the served gguf (the `model_paths=[]`
+warning is gone). Documented in `hosts.example.yaml` and AGENTS.md gotchas.
