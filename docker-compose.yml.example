@@ -1,9 +1,10 @@
-# llama灵境 Docker 部署
+# llama灵境 Docker 部署（示例配置，已 gitignore 的 docker-compose.yml 为本机实际配置）
 # 用法：
-#   1. cp config/hosts.example.yaml config/hosts.yaml   # 填写主机信息
-#   2. cp .env.example .env                             # 填写 SSH 密码
-#   3. docker compose up -d --build
-#   4. 打开 http://<主机>:8000
+#   1. cp docker-compose.yml.example docker-compose.yml # 按本机调整（extra_hosts、密钥挂载等）
+#   2. cp config/hosts.example.yaml config/hosts.yaml   # 填写主机信息
+#   3. cp .env.example .env                             # 填写 SSH 密码
+#   4. docker compose up -d --build
+#   5. 打开 http://<主机>:8000
 services:
   llamalens:
     build: .

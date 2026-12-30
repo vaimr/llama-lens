@@ -580,7 +580,7 @@ App
 ├── .gitignore
 ├── Dockerfile             # Multi-stage build: node builds frontend → python slim runs backend
 ├── .dockerignore
-├── docker-compose.yml     # docker compose up -d --build
+├── docker-compose.yml.example  # template; local docker-compose.yml not tracked
 ├── run.sh                 # uvicorn backend.main:app --host 0.0.0.0 --port 8000
 └── README.md
 ```

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `docker-compose.yml` is now tracked as a template under `docker-compose.yml.example`; the actual `docker-compose.yml` is gitignored so each deployment keeps its own compose file (extra_hosts, SSH key mounts, log paths) without git conflicts.
+
 ### Added
 
 - **Gufo inference backend support** (`openspec/changes/add-gufo-support`) — llama-lens now monitors [gufo](http://faex:8080/) servers with full parity. Config field `llama.backend` gains the `gufo` value, plus a `gufo:` section — a normalized alias of `llama:` (`backend` fixed to `gufo`); at most one of `llama:`/`basalt:`/`gufo:` per host. Auto-detection is two-stage: the `/health` basalt marker first, then `/v1/models` `data[0].owned_by == "gufo"` (gufo's `/health` is indistinguishable from llama.cpp); a failed `/v1/models` probe stays inconclusive — the interim llama.cpp poller keeps running and probes retry every `llama.slow_interval`.
