@@ -110,9 +110,13 @@
 
 ### Post-deploy follow-up (process panel naming)
 
-The deployed build predates commit `796d194` (engine-named process panel), and
-the runtime config still pins `process.name: llama-server`, so the panel reads
-"llama-server process not found". After the next rebuild+deploy with the config
-line removed (gufo hosts now default to `gufo`) the panel title/badge read
-"gufo Process" — backend now exposes `host_metrics.process.name`; covered by
-`processCardName.test.js` and the parameterized en/ru/zh strings.
+Redeployed build verified: bundle carries the parameterized strings and the
+payload exposes `host_metrics.process.name` (default `gufo` for gufo hosts —
+the config line was removed and the new default applied). The panel still
+reports not-found because the containerized runtime renames the process comm:
+the live Top-CPU table shows the inference process as **`.gufo-wrapped`**
+(pid 313987, ~104% CPU, 13.9 GB RSS) — so `pgrep -x gufo` legitimately finds
+nothing. Resolution is config-only: `process.name: .gufo-wrapped` (verified via
+the host Top-CPU comm; documented as a comment in `hosts.example.yaml` and an
+AGENTS.md gotcha). With the correct comm the panel fills PID/CPU/RAM/threads
+and cmdline-derived port/model, also silencing the `model_paths=[]` warning.
