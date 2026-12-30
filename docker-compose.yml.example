@@ -18,6 +18,12 @@ services:
     # Bind-mounted config/.env are read-only and must be read by uid 10001
     # (e.g. mode 0644). Logs/data use named volumes owned by 10001 so the
     # non-root process can write without host-directory chown.
+    # If you prefer bind mounts instead of named volumes, the host dirs must
+    # be writable by uid 10001 (sudo chown -R 10001:10001 <dir>), and on
+    # SELinux-enforcing hosts add the :z relabel suffix, e.g.:
+    #   - /var/log/llamalens:/app/logs:z
+    #   - ./data:/app/data:z
+    # otherwise startup fails with PermissionError on /app/logs/llamalens.log.
     volumes:
       - ./config/hosts.yaml:/app/config/hosts.yaml:ro
       - ./.env:/app/.env:ro
