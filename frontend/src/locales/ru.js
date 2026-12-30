@@ -170,7 +170,7 @@ export default {
     mean: 'среднее',
   },
   llamaProcess: {
-    title: 'Процесс llama-server',
+    title: 'Процесс {name}',
     pid: 'PID',
     realtime_cpu: 'CPU реал. время',
     cumulative_cpu: 'CPU накопительно',
@@ -182,7 +182,7 @@ export default {
     memory: 'Память',
     started_at: 'Запущен в',
     full_command_line: 'Полная команда',
-    not_found: 'Процесс llama-server не найден',
+    not_found: 'Процесс {name} не найден',
     not_found_alt: 'Процесс не найден (возможно под другим именем)',
     peak: 'пик',
     params_table: 'Таблица параметров ({{count}})',

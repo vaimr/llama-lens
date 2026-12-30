@@ -241,11 +241,14 @@ def _build_host(d: dict, global_t: dict) -> HostConfig:
             raw, force_backend=name)
     else:
         llama_cfg = _build_llama(None)
+    # 进程名默认按引擎取值：gufo 主机（gufo: 区块或 backend: gufo）未显式指定
+    # name 时默认 "gufo"（进程 comm），避免 gufo 运行时下误报 "llama-server 未找到"。
+    default_proc = "gufo" if llama_cfg.backend == "gufo" else "llama-server"
     proc = d.get("process")
     if isinstance(proc, dict):
-        process_name = proc.get("name", "llama-server")
+        process_name = proc.get("name", default_proc)
     else:
-        process_name = d.get("process_name", "llama-server")
+        process_name = d.get("process_name", default_proc)
     return HostConfig(
         id=str(host_id),
         name=d.get("name", host_id),

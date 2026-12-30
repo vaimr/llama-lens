@@ -91,7 +91,7 @@ hosts:
   #     user: root
   #     password: ${AI_SSH_PASS}
   #   process:
-  #     name: gufo-server          # 进程名（pgrep -x）
+  #     name: gufo                 # 进程名（pgrep -x）；gufo 主机缺省即 gufo，可省略
   #   log:
   #     source: file               # gufo 日志写文件（非 systemd journal）
   #     path: /var/log/gufo/*.log  # gufo 日志文件；未识别的行无害跳过，

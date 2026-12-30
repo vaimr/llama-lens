@@ -950,7 +950,7 @@ class SshPoller:
         self.metrics: Dict[str, Any] = {
             "reachable": False,
             "sys": {}, "cpu": {}, "mem": {}, "disk": {}, "net": {},
-            "gpus": [], "process": {"found": False}, "service": {},
+            "gpus": [], "process": {"found": False, "name": host_cfg.process_name}, "service": {},
             "top": {"cpu": [], "mem": []},
         }
         self._static_done = False
@@ -1093,8 +1093,9 @@ class SshPoller:
             })
         m["net"] = {"ifaces": net_out}
 
-        # 进程（多进程支持）
+        # 进程（多进程支持）；name = 配置的进程名（面板按引擎正确命名，gufo 主机显示 gufo）
         m["process"] = parse_proc(sec.get("PROC", ""), self.diff, ts, self.host_id)
+        m["process"]["name"] = self.cfg.process_name
 
         # Top 进程（实时 CPU% = Δ(utime+stime)/Δt；Top CPU 按实时排序，Top 内存按 RSS 排序）
         procs = parse_ps(sec.get("PS", ""))

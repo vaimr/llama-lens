@@ -171,7 +171,7 @@ export default {
     mean: 'mean',
   },
   llamaProcess: {
-    title: 'llama-server Process',
+    title: '{name} Process',
     pid: 'PID',
     realtime_cpu: 'Real-time CPU',
     cumulative_cpu: 'Cumulative CPU',
@@ -183,7 +183,7 @@ export default {
     memory: 'Memory',
     started_at: 'Started At',
     full_command_line: 'Full Command Line',
-    not_found: 'llama-server process not found',
+    not_found: '{name} process not found',
     not_found_alt: 'Process not found (may be running under another name)',
     peak: 'peak',
     params_table: 'Params table ({{count}})',

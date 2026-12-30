@@ -161,6 +161,34 @@ def test_no_section_keeps_empty_llama_cfg(tmp_path):
 
 
 # ---------------------------------------------------------------------------
+# Имя процесса по умолчанию — по движку (gufo-хосты: comm "gufo")
+# ---------------------------------------------------------------------------
+def test_gufo_default_process_name(tmp_path):
+    """gufo: без process.name → "gufo" (gufo-рантайм не порождает llama-server)."""
+    cfg = _load(tmp_path, _GUFO_MIN)
+    assert cfg.hosts[0].process_name == "gufo"
+
+
+def test_gufo_explicit_process_name_wins(tmp_path):
+    """Явный process.name на gufo-хосте сохраняется (свой comm/обёртка)."""
+    cfg = _load(tmp_path, _GUFO_MIN + "    process:\n      name: gufo-serve\n")
+    assert cfg.hosts[0].process_name == "gufo-serve"
+
+
+def test_non_gufo_default_process_name_unchanged(tmp_path):
+    """llama:/basalt:/без секций → прежнее "llama-server"."""
+    assert _load(tmp_path).hosts[0].process_name == "llama-server"
+    for section in ("    llama:\n      host: 10.0.0.7\n",
+                    "    basalt:\n      host: 10.0.0.7\n"):
+        cfg = _load(tmp_path, section)
+        assert cfg.hosts[0].process_name == "llama-server"
+    # явное имя на llama-хосте, разумеется, тоже в силе
+    cfg = _load(tmp_path, "    llama:\n      host: 10.0.0.7\n"
+                          "    process:\n      name: my-llama\n")
+    assert cfg.hosts[0].process_name == "my-llama"
+
+
+# ---------------------------------------------------------------------------
 # config/hosts.example.yaml: gufo-пример грузится и резолвится
 # ---------------------------------------------------------------------------
 def _uncomment_gufo_block(text: str):
@@ -199,6 +227,8 @@ def test_example_file_gufo_host_loads(tmp_path):
     llama = cfg.hosts[0].llama
     assert llama.backend == "gufo"
     assert llama.port == 8080
+    # gufo 主机进程名缺省 gufo（与示例显式值一致）
+    assert cfg.hosts[0].process_name == "gufo"
     # gufo логируется в файл: пример обязан нести log.source: file + path
     assert cfg.hosts[0].log.source == "file"
     assert cfg.hosts[0].log.path

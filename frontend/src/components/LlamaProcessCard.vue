@@ -1,8 +1,8 @@
 <template>
   <div class="proc glass">
     <div class="panel-head">
-      <span class="panel-title">{{ t('llamaProcess.title') }}</span>
-      <span v-if="!found" class="badge warn">{{ t('llamaProcess.not_found') }}</span>
+      <span class="panel-title">{{ t('llamaProcess.title', { name: procName }) }}</span>
+      <span v-if="!found" class="badge warn">{{ t('llamaProcess.not_found', { name: procName }) }}</span>
     </div>
 
     <template v-if="found">
@@ -59,6 +59,9 @@ import { t } from '../i18n'
 const props = defineProps({
   process: { type: [Object, Array], default: () => ({}) },
   service: { type: Object, default: () => ({}) },
+  // Имя процесса из конфига (host_metrics.process.name) — панель называется
+  // движком хоста: "gufo Process" / "llama-server Process"
+  processName: { type: String, default: '' },
   // Модель текущего llama-server для фильтрации процессов
   modelPath: { type: String, default: '' },
   // llama-server port этого таба (CHANGE 1)
@@ -66,6 +69,13 @@ const props = defineProps({
   // hostId для персистентного состояния collapse (CHANGE 2)
   hostId: { type: String, required: true }
 })
+
+// Имя процесса для заголовка: prop, либо объект process.name (прямой mount)
+const procName = computed(() =>
+  props.processName
+  || (props.process && !Array.isArray(props.process) && props.process.name)
+  || 'llama-server'
+)
 
 // Показываем блок сервиса только когда systemd unit реально активен;
 // процессы без сервиса (внешний лаунчер) не должны показывать "inactive (dead)"

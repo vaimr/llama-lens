@@ -193,7 +193,7 @@
           <div class="section-title">{{ t('hostDetail.processes') }}</div>
           <template v-if="sshOk">
             <div class="proc-grid">
-              <LlamaProcessCard :process="process" :service="service" :model-path="modelPath" :llama-port="llamaPort" :host-id="props.id" />
+              <LlamaProcessCard :process="process" :process-name="processName" :service="service" :model-path="modelPath" :llama-port="llamaPort" :host-id="props.id" />
               <div class="proc-side">
                 <TopProcessTable :rows="topCpu" mode="cpu" />
                 <TopProcessTable :rows="topMem" mode="mem" />
@@ -515,6 +515,11 @@ const process = computed(() => {
   return []
 })
 const service = computed(() => hm.value.service || {})
+// Имя процесса для заголовка панели процессов (gufo-хосты → "gufo")
+const processName = computed(() => {
+  const p = hm.value.process
+  return (p && !Array.isArray(p) && p.name) || ''
+})
 const topCpu = computed(() => (hm.value.top && hm.value.top.cpu) || [])
 const topMem = computed(() => (hm.value.top && hm.value.top.mem) || [])
 const slots = computed(() => llama.value.slots || [])

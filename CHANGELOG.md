@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `docker-compose.yml` is now tracked as a template under `docker-compose.yml.example`; the actual `docker-compose.yml` is gitignored so each deployment keeps its own compose file (extra_hosts, SSH key mounts, log paths) without git conflicts.
+- Process panel is named by the engine: the title/not-found badge render the configured process name (`host_metrics.process.name` is now exposed in the payload), and on gufo hosts the omitted `process.name` defaults to `gufo` instead of `llama-server` — no more "llama-server not found" on gufo runtimes. llama.cpp/basalt behavior and wording are unchanged.
 
 ### Added
 
