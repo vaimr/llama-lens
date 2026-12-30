@@ -2,11 +2,12 @@
 
 | Item | Content |
 |---|---|
-| Document Version | v1.0 |
-| Date | 2026-08-28 |
+| Document Version | v1.1 |
+| Date | 2026-12-30 |
 | Status | Design Phase (Subsequent Development Baseline) |
 | Project Path | /data/case/LlamaLens |
 | Related Documents | 02-ArchitectureDesignDocument.md, 03-UIandInteractionDesignDocument.md |
+| Revision Note | v1.1: adds multi-backend monitoring requirements (llama.cpp / basalt / gufo) to align the document with shipped behavior. |
 
 > This document is the primary reference for subsequent development. Any requirement changes must first update this document, then modify the code.
 
@@ -17,6 +18,7 @@
 - A llama.cpp llama-server inference instance exists on the LAN (first instance: ai.lan), running Qwen3.8-27B-Q6_K (27.32B parameters, dual RTX 3080 tensor split inference, with vision capabilities).
 - Currently, there is no visual means to observe instance load: token generation speed, GPU utilization/memory/temperature/power, CPU, memory, process status, etc. can only be viewed via SSH + nvidia-smi + manual commands.
 - More inference hosts will be connected later, requiring a "one page per host + unified portal" monitoring solution.
+- Monitoring now covers three inference backends: llama.cpp (`llama-server`), basalt and gufo. Backend differences (field semantics, endpoints, extra telemetry) are absorbed by a dialect/poller layer, so the dashboard contract stays single-shaped: the same snapshot keys, charts and UI for every backend.
 
 ### 1.2 Objectives
 
@@ -25,6 +27,7 @@
 3. Data refreshes in real time at 1-second granularity (configurable), with a high-tech, dynamic visual style.
 4. Display all AI/llama-related information in detail (80+ data items, full list in §7).
 5. Display-only, no alert notifications, but metrics exceeding thresholds must visually flash red.
+6. Monitor llama.cpp, basalt and gufo hosts through the same dashboard: backend differences are absorbed by the dialect/poller layer, the snapshot contract and UI stay single-shaped, and engine telemetry is exposed additively with hide-when-absent gating.
 
 ### 1.3 Out of Scope (This Phase)
 
@@ -48,6 +51,10 @@
 | Portal Page | Top-level page listing all hosts (/) |
 | Detail Page | Single host dashboard (/host/:id) |
 | Threshold Red Flash | Visual highlight when a metric exceeds its threshold (yellow = warning / red = danger) |
+| basalt | Alternative inference backend; identified by the `"service": "basalt"` marker in `/health`; the `basalt:` config section forces `backend` to `basalt` (no auto-detection needed) |
+| gufo | Inference backend whose `/health` is identical to llama.cpp's; identified by `/v1/models` `data[0].owned_by == "gufo"`; the `gufo:` config section forces `backend` to `gufo` |
+| backend_type | Additive payload key (`llamacpp` / `basalt` / `gufo`) in `/api/health` host entries, the overview `llama` dict and portal `/api/hosts` entries; reports the interim `llamacpp` while detection is unresolved; absent → no badge |
+| dialect | Field-semantics mode of `LlamaPoller` (`llamacpp` default / `gufo`): same loop shape, different field semantics; flipped in place on gufo detection so slot-diff speed baselines survive |
 
 ## 3. Users and Use Cases
 
@@ -64,6 +71,10 @@
 
 - Hosts are registered in `config/hosts.yaml`: id, name, llama address (host:port), SSH (host/port/user/password), collection interval, threshold overrides.
 - Adding/removing hosts only requires changing the config + restarting the service, no code changes.
+- Each host configures at most one of three mutually exclusive inference-server sections `llama:` / `basalt:` / `gufo:`; more than one non-null section → config error (a `null` value, e.g. `llama: null`, counts as absent).
+- `basalt:` / `gufo:` are normalized aliases of `llama:` with an identical field schema (`host`, `port`, `path`, `interval`, `slow_interval`, `timeout`) and the backend forced to `basalt` / `gufo` (no `/health` probe or auto-detection needed); a `backend` key inside those sections is rejected — the backend type is determined by the section name.
+- `llama.backend` remains the explicit/legacy override: `auto | llamacpp | basalt | gufo`, default `auto`.
+- `process.name` defaults per engine: `gufo` on gufo hosts (`gufo:` section or `llama.backend: gufo`), otherwise `llama-server`.
 - Each host is monitored independently: one host failure does not affect other hosts or the dashboard itself.
 - The first host is ai.lan (live environment details in Appendix A).
 
@@ -190,6 +201,15 @@
 - Terminal requirements: ≥80×20, requires interactive TTY; also provides `--once` single-run text snapshot (usable without TTY).
 - Process name / unit / port must match the corresponding host in hosts.yaml.
 
+### FR-15 Multi-Backend Monitoring (llama.cpp / basalt / gufo)
+
+- Two-stage auto-detection: (1) `GET /health` — a 2xx JSON with the `"service": "basalt"` marker → basalt (llama.cpp's `/health` has no such field); (2) `GET /v1/models` — `data[0].owned_by == "gufo"` → gufo. gufo's `/health` is identical to llama.cpp's, so a healthy `/health` alone must not conclude llamacpp.
+- A failed/inconclusive probe is not cached: the interim llama.cpp poller keeps running and the monitor re-probes every `llama.slow_interval` until a definitive answer. On a definitive answer the poller is hot-swapped at runtime: basalt → `BasaltPoller`; gufo → the running poller's dialect flips in place (`set_dialect("gufo")`), preserving slot-diff speed baselines. While detection is unresolved, `backend_type` reports the interim `llamacpp`.
+- basalt slots are normalized into the same per-host state contract (decoded count, `ctx_used`, computed `ctx_pct`, generation/prompt speeds, synthesized task id) plus basalt-only extras: draft-acceptance rate (`drafts_accepted / drafts_offered`), cache-hit breakdown (`hit`: vram/peer/cpu), TTFT (`ttft_s`), and prompt speed derived from the chunked `prefill_done` counter (rate held between chunks, 0 when not processing / prefill finished).
+- gufo is a dialect of the same poller (no third poller class — same loop shape, different field semantics): context usage = prompt-only `n_prompt_tokens` + decoded (`n_decoded`, fallback `next_token[0].n_decoded`); the server-reported top-level `speculative` is preserved when the slot has no `params`; object-form `/props` `modalities` are normalized; `mtp_acceptance` derives from cumulative `/metrics` spec-decode counter deltas.
+- Live-task state for basalt/gufo is API-synthesized and carries an honest "API" data-source badge (gufo emits no log lines the existing grammars recognize); the log stream stays a secondary source.
+- Engine telemetry is exposed additively (`llama.status`, and `llama.telemetry` — flat on basalt hosts, namespaced `llama.telemetry.gufo` on gufo hosts) and rendered with hide-when-absent gating — absent data is never fabricated or zero-filled.
+
 ## 5. Non-Functional Requirements
 
 
@@ -250,6 +270,8 @@
 | model.modalities.audio     | H     | Audio support (false)                                                |
 | model.capabilities         | H     | completion, multimodal                                               |
 | model.owned_by             | H     | llamacpp                                                             |
+| model.context_length       | H     | gufo /v1/models: context_length → n_ctx when /props did not report it |
+| model.architecture.input_modalities | H | gufo /v1/models → normalized into model.modalities.*; object-form /props modalities normalized too |
 
 ### 7.2 Service (S: systemctl)
 
@@ -290,12 +312,20 @@
 | slot.n_ctx | Slot context length (262144) |
 | slot.n_prompt_tokens | Total prompt tokens (19032) |
 | slot.n_prompt_tokens_processed | Prompt processed (626) |
-| slot.n_prompt_tokens_cache | Prompt cache hits (0) |
+| slot.n_prompt_tokens_cache | Prompt cache hits (0; basalt: from `reused` — null/absent → segment hidden, not zero-filled) |
 | slot.n_decoded | Decoded count (795) |
 | slot.n_remain | Remaining tokens (31205) |
-| slot.ctx_used | Context usage (C: prompt+decoded) |
+| slot.ctx_used | Context usage (C: prompt+decoded; basalt: native API field; gufo: prompt-only n_prompt_tokens + decoded) |
 | slot.speculative | Whether speculative decoding is enabled (true) |
 | slot.params.* | Full sampling parameters (temperature/dynatemp_range/dynatemp_exponent/top_k/top_p/min_p/top_n_sigma/xtc_probability/xtc_threshold/typical_p/repeat_last_n/repeat_penalty/presence_penalty/frequency_penalty/dry_multiplier/dry_base/dry_allowed_length/dry_penalty_last_n/mirostat/mirostat_tau/mirostat_eta/adaptive_target/adaptive_decay/max_tokens/n_predict/n_keep/n_discard/ignore_eos/stream/n_probs/min_keep/chat_format/reasoning_format/reasoning_in_content/generation_prompt/samplers/speculative.types/timings_per_token/post_sampling_probs/backend_sampling/lora) |
+| slot.ctx_pct | Context usage % = ctx_used / n_ctx (C: computed for basalt/gufo/llama.cpp) |
+| slot.prefill_done | basalt /slots native chunked prefill counter; prompt speed = chunk-diff with rate held between chunks, 0 when not processing / prefill finished (H) |
+| slot.draft_rounds / slot.draft_proposed / slot.draft_accepted | gufo /slots per-task speculative-decode counters; sparse (0 on many generations), display only (H) |
+| slot.drafts_offered / slot.drafts_accepted / slot.draft_len | basalt /slots native speculative-decode counters; acceptance rate = drafts_accepted / drafts_offered (H) |
+| slot.accept_pos | basalt /slots native acceptance-position histogram (nullable positions) (H) |
+| slot.accept_hist | basalt /slots native per-position acceptance history (nullable) (H) |
+| slot.hit | basalt /slots native cache-hit breakdown {vram, peer, cpu, lookups_s, peer_s, ram_s} (H) |
+| slot.ttft_s | basalt /slots native time-to-first-token, seconds (null when unavailable) (H) |
 
 ### 7.5 Speed (L: logs primary, C: delta fallback)
 
@@ -436,6 +466,21 @@
 | log.boot.listening                                                                                              | Listening address (http://0.0.0.0:8080)                                                    |
 | log.boot.warnings[]                                                                                             | Warning list (CORS fully open, port change notification, etc.)                             |
 
+### 7.14 Inference backend and engine telemetry (H: /health, /v1/models, /v1/status, /metrics; C: backend)
+
+> Additive for basalt/gufo hosts; on llama.cpp hosts `llama.status` / `llama.telemetry` are empty objects — payload shape unchanged.
+
+| Field | Source | Description |
+|---|---|---|
+| backend_type | C | `llamacpp` / `basalt` / `gufo`; detected from `/health` (`"service": "basalt"`), then `/v1/models` (`data[0].owned_by == "gufo"`); interim `llamacpp` while unresolved; in `/api/health` entries, overview `llama` dict and portal `/api/hosts` entries; absent → no badge |
+| llama.status.* | H | basalt `/v1/status` (slow cycle, JSON) curated snapshot: engine/uptime/load progress, context ceilings, concurrency, vision/structured-output/dialects, authoritative session totals and best records, live KV and queue, recent requests (capped), decode pause causes, conversation-cache stats; bulky / SSH-duplicating sections stripped |
+| llama.telemetry.* (basalt, flat) | H | basalt `/metrics` (slow cycle, JSON), curated additively directly under `llama.telemetry` — no backend namespace |
+| llama.telemetry.gufo.* | H | gufo `/metrics` (Prometheus text), curated additively: speculative-decode counters, prefix-cache hit stats, KV usage, queue (processing/deferred), largest context, device-loss and preemption counters, finished-by-reason, histogram-mean latencies (TTFT / ITL / E2E / queue), token totals |
+| history ctx_used / mtp_acceptance | H/C | basalt: ctx_used from `/slots`, mtp_acceptance = best per-slot drafts_accepted/drafts_offered; gufo: mtp_acceptance from cumulative `/metrics` spec-decode counter deltas — trend charts and the inverted-threshold MTP alert work without server logs |
+| session_best_gen_tps / session_best_prompt_tps | C | Session running maxima of generation/prompt speeds (additive overview keys) |
+| stats.* (footer) | C | requests, processed_tokens, generated_tokens (additive overview keys) |
+| log.synthesized | C | `true` when live state is synthesized from the gufo API (gufo emits no recognized log lines); the frontend "API" data-source badge derives from log availability + backend type + source (basalt live state is API-synthesized too) |
+
 ## 8. Threshold Rules (default values, overridable per host)
 
 | Metric | Yellow (warn) | Red (danger) |
@@ -451,6 +496,8 @@
 | MTP Acceptance Rate | <80% | <65% |
 | llama Offline | — | Red |
 | SSH Disconnected | — | Yellow |
+
+> The MTP Acceptance Rate threshold is **inverted**: the alert fires when acceptance falls **below** the threshold (below 80% → yellow, below 65% → red). Observed basalt draft acceptance runs ~55–75%, so the defaults (warn 80 / danger 65) would false-alert on basalt hosts — set a per-host `thresholds.mtp` override (e.g. `{warn: 60, danger: 45}`). Defaults are unchanged; llama.cpp hosts keep current behavior.
 
 ## 9. Out of Scope
 

@@ -2,10 +2,11 @@
 
 [![中文文档](https://img.shields.io/badge/中文-文档-blue)](../README.md) [![Русская документация](https://img.shields.io/badge/Русская-документация-blue)](README.ru.md)
 
-Real-time multi-host monitoring panel for the llama.cpp `llama-server` inference backend (Chinese name: **llama灵境**).
+Real-time multi-host monitoring panel for three inference backends: llama.cpp `llama-server` / basalt / gufo (Chinese name: **llama灵境**).
 
 - **Portal page** — status of every host at a glance (status / model / token speed / GPU / CPU / memory)
 - **Per-host detail page** — token speed / per-GPU aggregation / CPU (per core) / memory / disk / network / processes / model / slots / event feed, 80+ data points
+- **Three inference backends** — llama.cpp / basalt / gufo with a per-host backend badge; auto-detection (first the basalt `/health` `"service": "basalt"` marker, then `/v1/models` `data[0].owned_by == "gufo"`); basalt/gufo hosts get the engine-telemetry panel and draft-acceptance metrics
 - **Real time** — WebSocket push every 1 s (configurable 1 s / 2 s / 5 s / pause), automatic fallback to polling on disconnect
 - **Threshold alerts** — yellow / red two-level color coding, configurable per host
 - **9 themes** — Aurora / Terminal / Light / Monokai / Nord / Dracula / Synthwave '84 / Tokyo Night / Matrix
@@ -46,6 +47,8 @@ Portal page (English UI):
 ✅ **v1.1.0** (2026-09-01) — local CLI (`llamalens` TUI) + offline deployment bundle + stability improvements, see "Version history".
 
 ✅ **v1.2.0** (2026-09-17) — trilingual README refresh: new top structure, badges, comparison table, localized portal screenshots.
+
+🚧 **basalt / gufo backend support** (unreleased) — inference-backend support has shipped: three backends (llama.cpp / basalt / gufo), per-host backend badge, two-stage auto-detection, engine-telemetry panel and draft-acceptance metrics; not yet in a release — see the Unreleased section of `CHANGELOG.md`.
 
 ## Documentation
 
@@ -158,15 +161,17 @@ cp config/hosts.example.yaml config/hosts.yaml
 | `llama.host` / `llama.port` | yes | llama-server address (IPv6 literals supported) |
 | `llama.path` | no | Optional URL prefix for the llama-server backend (reverse-proxy scenarios). Default empty → API calls go to `http://host:port/v1/models`, `/slots`, etc. When set to e.g. `v1/llama`, calls go to `http://host:port/v1/llama/v1/models`. Empty path never produces double slashes |
 | `llama.interval` | no | Poll interval for /slots (seconds), default 1.0 |
-| `llama.slow_interval` | no | Poll interval for /props + /v1/models (seconds), default 30.0 |
+| `llama.slow_interval` | no | Poll interval for /props + /v1/models (seconds), default 30.0; on gufo hosts the slow cycle also polls /metrics (basalt hosts: /props + /v1/models + /v1/status + /metrics) |
 | `llama.timeout` | no | Per-request timeout (seconds), default 3.0 |
-| `basalt.*` | choose one | Dedicated basalt-server section, a normalized alias of `llama:`: same fields, backend fixed to basalt, no /health probe needed; mutually exclusive with `llama:`; `llama.backend` remains the explicit/legacy override |
+| `llama.backend` | no | Explicit/legacy backend override, default `auto`; values `auto \| llamacpp \| basalt \| gufo`. `auto` = two-stage auto-detection: first the basalt `/health` marker (`"service": "basalt"`), then `/v1/models` `data[0].owned_by == "gufo"`; an inconclusive probe is not cached and retries every `llama.slow_interval` |
+| `basalt.*` | choose one | Dedicated basalt-server section, a normalized alias of `llama:`: same fields, backend fixed to basalt, no /health probe needed; mutually exclusive with `llama:` / `gufo:`; `llama.backend` remains the explicit/legacy override |
+| `gufo.*` | choose one | Dedicated gufo-server section, a normalized alias of `llama:`: same fields, backend fixed to gufo, no /health probe needed; mutually exclusive with `llama:` and `basalt:`; a `backend` key inside the section is rejected; `llama.backend` remains the explicit/legacy override |
 | `ssh.host` / `ssh.port` / `ssh.user` | yes | SSH connection info |
 | `ssh.password` | choose one | Password; supports `${ENV_VAR}` references into `.env` |
 | `ssh.key_path` | choose one | Key file path (alternative to password; `~` expansion supported) |
 | `ssh.interval` | no | Batch read-only command interval (seconds), default 2.0 |
 | `ssh.keepalive` / `ssh.timeout` | no | keepalive 15s / per-command timeout 15s |
-| `process.name` | no | Process name (`pgrep -x`), default llama-server |
+| `process.name` | no | Process name (`pgrep -x`), engine-derived default: `llama-server`, or `gufo` on gufo hosts; containerized gufo runtimes may rename the process comm (observed `.gufo-wrapped`) — set `process.name` to the comm seen in the host's Top-CPU list |
 | `systemd_unit` | no | systemd unit name; default empty (service state not collected); when set, used by `systemctl show` |
 | `log.source` | no | `journal` (systemd) or `file` (log file) |
 | `log.unit` | no | Unit name (used when source=journal), default llama-server |
@@ -175,6 +180,10 @@ cp config/hosts.example.yaml config/hosts.yaml
 | `log.catchup_sec` | no | Catch-up seconds after reconnect (200 lines for file mode) |
 | `disk_mounts` | no | Mount points to monitor (`df` collection), default ["/"] |
 | `thresholds` | no | Per-host threshold overrides (see 1.4) |
+
+**Supported inference backends**
+
+Each host runs one of three inference backends: llama.cpp (`llama:` section), basalt (`basalt:` section), gufo (`gufo:` section) — at most one section per host. With `llama.backend: auto` (default) a two-stage probe runs: first the basalt `/health` `"service": "basalt"` marker, then `/v1/models` `data[0].owned_by == "gufo"`; while the result is unresolved the llama.cpp poller keeps running, and on a definitive answer the poller is hot-swapped at runtime — basalt/gufo hosts get the engine-telemetry panel and draft-acceptance metrics. Commented `basalt:` / `gufo:` examples: see `config/hosts.example.yaml`.
 
 Minimal single-host example:
 

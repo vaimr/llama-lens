@@ -1,6 +1,6 @@
-# 🚀 LlamaLens（llama灵境）— llama.cpp 实时监控面板
+# 🚀 LlamaLens（llama灵境）— llama.cpp / basalt / gufo 实时监控面板
 
-> 为 llama.cpp `llama-server` 而生的多主机实时监控：token 速度 / GPU / 上下文 / MTP 接受率，80+ 指标每秒推送。Docker 两行命令上线，对被监控主机零 agent、只读采集。
+> 为 llama.cpp / basalt / gufo 三种推理后端而生的多主机实时监控：token 速度 / GPU / 上下文 / MTP 接受率，80+ 指标每秒推送。Docker 两行命令上线，对被监控主机零 agent、只读采集。
 
 [![Stars](https://img.shields.io/github/stars/vaimr/llama-lens?style=social)](https://github.com/vaimr/llama-lens/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/vaimr/llama-lens)](https://github.com/vaimr/llama-lens/commits)
@@ -13,6 +13,7 @@
 
 - **门户页**：所有主机状态一览（状态/模型/token 速度/GPU/CPU/内存）
 - **单主机详情**：token 速度 / GPU 按卡聚合 / CPU（每核）/ 内存 / 磁盘 / 网络 / 进程 / 模型 / Slot / 事件流，80+ 数据项
+- **三种推理后端**：llama.cpp / basalt / gufo，逐主机后端徽章；自动探测（先 basalt `/health` 的 `"service": "basalt"` 标记，后 `/v1/models` 的 `data[0].owned_by == "gufo"`）；basalt/gufo 主机附带引擎遥测面板与 draft 接受率指标
 - **实时**：WebSocket 1s 推送（可配置 1s/2s/5s/暂停），断线自动降级轮询
 - **阈值飘红**：黄/红两级色阶，可按主机配置
 - **9 套主题**：Aurora / Terminal / Light / Monokai / Nord / Dracula / Synthwave '84 / Tokyo Night / Matrix
@@ -53,6 +54,8 @@
 ✅ **v1.1.0**（2026-09-01）—— 本地 CLI（llamalens TUI）+ 离线部署包 + 稳定性优化，详见「版本记录」。
 
 ✅ **v1.2.0**（2026-09-17）—— 三语 README 刷新：新首屏结构、徽章、对比表、本地化门户截图。
+
+🚧 **basalt / gufo 后端支持**（未发布）—— 推理后端支持已落地：llama.cpp / basalt / gufo 三种后端、逐主机后端徽章、两步自动探测、引擎遥测面板与 draft 接受率指标；尚未随版本发布，详见 `CHANGELOG.md` 的 Unreleased 章节。
 
 ## 文档索引
 
@@ -165,15 +168,17 @@ cp config/hosts.example.yaml config/hosts.yaml
 | `llama.host` / `llama.port` | 是 | llama-server 地址（支持 IPv6 字面量） |
 | `llama.path` | 否 | llama-server URL 前缀（反向代理场景），默认空 = `http://host:port/v1/models` |
 | `llama.interval` | 否 | /slots 轮询间隔（秒），默认 1.0 |
-| `llama.slow_interval` | 否 | /props + /v1/models 轮询间隔（秒），默认 30.0 |
+| `llama.slow_interval` | 否 | /props + /v1/models 轮询间隔（秒），默认 30.0；gufo 主机的慢周期还会轮询 /metrics（basalt 主机：/props + /v1/models + /v1/status + /metrics） |
 | `llama.timeout` | 否 | 单次请求超时（秒），默认 3.0 |
-| `basalt.*` | 二选一 | basalt 服务器专用区块，`llama:` 的规范化别名：字段相同，backend 固定为 basalt，无需 /health 探测；与 `llama:` 互斥，不能同时配置；`llama.backend` 仍保留为显式/旧式覆盖 |
+| `llama.backend` | 否 | 后端类型显式/旧式覆盖，默认 `auto`；取值 `auto \| llamacpp \| basalt \| gufo`。`auto` = 两步自动探测：先 `/health` 查 basalt 标记（`"service": "basalt"`），再 `/v1/models` 查 `data[0].owned_by == "gufo"`；探测未决不缓存，每 `llama.slow_interval` 重试 |
+| `basalt.*` | 二选一 | basalt 服务器专用区块，`llama:` 的规范化别名：字段相同，backend 固定为 basalt，无需 /health 探测；与 `llama:` / `gufo:` 互斥，不能同时配置；`llama.backend` 仍保留为显式/旧式覆盖 |
+| `gufo.*` | 二选一 | gufo 服务器专用区块，`llama:` 的规范化别名：字段相同，backend 固定为 gufo，无需 /health 探测；与 `llama:` / `basalt:` 互斥，不能同时配置；区块内 `backend` 键会被拒绝；`llama.backend` 仍保留为显式/旧式覆盖 |
 | `ssh.host` / `ssh.port` / `ssh.user` | 是 | SSH 连接信息 |
 | `ssh.password` | 二选一 | 密码，支持 `${ENV_VAR}` 引用 .env 中的变量 |
 | `ssh.key_path` | 二选一 | 密钥文件路径（与 password 二选一，支持 `~` 展开） |
 | `ssh.interval` | 否 | 批量只读命令间隔（秒），默认 2.0 |
 | `ssh.keepalive` / `ssh.timeout` | 否 | keepalive 15s / 单条命令超时 15s |
-| `process.name` | 否 | 进程名（pgrep -x），默认 llama-server |
+| `process.name` | 否 | 进程名（pgrep -x），默认按引擎推导：llama-server，gufo 主机为 gufo；容器化 gufo 运行时可能改写进程 comm（观察到 `.gufo-wrapped`），此时需将 process.name 设为 Top CPU 列表中看到的 comm |
 | `systemd_unit` | 否 | systemd unit 名，默认空（不采集服务状态）；设置后供 `systemctl show` 采集 |
 | `log.source` | 否 | `journal`（systemd）或 `file`（日志文件） |
 | `log.unit` | 否 | unit 名（source=journal 时生效），默认 llama-server |
@@ -182,6 +187,10 @@ cp config/hosts.example.yaml config/hosts.yaml
 | `log.catchup_sec` | 否 | 重连后补拉秒数（file 模式重连补拉 200 行） |
 | `disk_mounts` | 否 | 监控的挂载点（df 采集），默认 ["/"] |
 | `thresholds` | 否 | 每主机阈值覆盖（见 1.4） |
+
+**支持的推理后端**
+
+每台主机使用三种推理后端之一：llama.cpp（`llama:` 区块）、basalt（`basalt:` 区块）、gufo（`gufo:` 区块），每台主机至多配置一个区块。`llama.backend: auto`（默认）时两步自动探测：先查 basalt `/health` 的 `"service": "basalt"` 标记，再查 `/v1/models` 的 `data[0].owned_by == "gufo"`；探测未决期间沿用 llama.cpp 轮询，得到确定结果后运行时热切换对应轮询器，basalt/gufo 主机附带引擎遥测面板与 draft 接受率指标。带注释的 `basalt:` / `gufo:` 配置示例见 `config/hosts.example.yaml`。
 
 最小示例（单主机）：
 

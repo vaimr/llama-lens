@@ -2,8 +2,9 @@
 
 | Field | Content |
 |---|---|
-| Document Version | v1.0 |
-| Date | 2026-08-28 |
+| Document Version | v1.1 |
+| Date | 2026-12-30 |
+| Revision note | v1.1 documents the backend-aware UI (basalt, gufo) as shipped. |
 | Upstream Documents | 01-Requirements.md, 02-Architecture-Design.md |
 
 ## 1. Visual Style Specification (High-Tech Dark)
@@ -75,6 +76,8 @@
 | GPU | One row per card: utilization% + VRAM% | gpus[] |
 | Bottom | CPU% / MEM% / Disk% | cpu_pct / mem_pct |
 | Alerts | Red border + red badge (count) in top-right corner when danger alerts exist | alerts |
+| Backend | Small badge naming the inference backend: llama.cpp / basalt / gufo (locale keys backend.llamacpp / backend.basalt / backend.gufo); payload without the backend_type key renders no badge | backend_type |
+| Offline | Offline caption is named by the engine: gufo hosts use hostCard.gufo_offline, other hosts hostCard.llama_offline | backend_type |
 
 ### 2.3 Interactions
 
@@ -187,6 +190,8 @@
 ### 3.5 LlamaStateCard (Current Status Card)
 
 - Header: phase badge + live log badge + right-side "running for" (now - state.started_at, ticks every second with snapshot)
+- Data-source badge (header, derived per presentation.js dataSourceKind): log stream present → "Log Live" (llamaState.source_log); basalt hosts always → "API" (llamaState.source_api, live state is API-sourced); gufo hosts → "API" when the snapshot marks the state API-synthesized (log.synthesized: true), otherwise log/fallback by log availability; llama.cpp with no log stream → "Fallback" (llamaState.source_fallback, /slots slot-diff)
+- gufo's current log format emits no lines the existing grammars recognize, so gufo live state is API-synthesized (snapshot flag log.synthesized: true); recognized log lines keep log priority if they ever appear
 - Three-column large number stat grid (stat3, dynamic values):
   - Generating: decoded (incrementing) / live speed 3s (fluctuating) / task avg speed
   - Prompt processing: prompt speed / processed prompts (n_prompt_tokens_processed, incrementing) / elapsed time (prompt_elapsed_s)
@@ -233,6 +238,8 @@
   - prompt tokens: total / processed / cache (3 numbers)
   - decoded / remaining / context usage bar
   - Log-derived: prompt progress (log), task elapsed summary (prompt/decode/total elapsed and speed), MTP acceptance rate, KV retention f_keep
+  - Draft acceptance: acceptance rate from the draft counters, shown as % — gufo vocabulary draft_accepted / draft_proposed (basalt-native drafts_offered / drafts_accepted win when present); gufo rows append the draft-rounds count (slotTable.draft_rounds)
+  - Speculative detail (presence-gated — each block hidden when its field is absent, never zero-filled): acceptance-position histogram (accept_pos), acceptance-history strip (accept_hist), tokens per step (1 + draft_len × acceptance); the llama.cpp aggregate MTP gauge (§3.3) is unchanged; gufo per-slot draft fields are sparse (0 on many generations), display only
   - Sampling parameters table (collapsible, default shows temperature/top_k/top_p/min_p/max_tokens/chat_format/speculative.types, full 30+ items expandable)
 
 ### 3.10 Trend Area (TrendChart × 12, 3 groups)
@@ -255,6 +262,8 @@
 | System | Avg Load | load_1 (cyan), load_5 (green), load_15 (yellow) | Line |
 
 - Common: window toggle 5m/15m/1h (global toggle in top-right of trend area); y-axis auto-scale; tooltip shows all series values + timestamp; broken lines on nulls (connectNulls: false)
+- Engine naming: the trends group label is named by the resolved backend — gufo hosts show "gufo" (hostDetail.trend_gufo), basalt hosts "basalt" (hostDetail.trend_basalt), llama.cpp hosts "llama" (hostDetail.trend_llama)
+- On basalt/gufo hosts the ctx_used and mtp_acceptance series come from the backend API (basalt: API polling; gufo: mtp_acceptance from cumulative /metrics spec-decode counter deltas), not from server logs
 
 ### 3.11 Event Stream (EventFeed)
 
@@ -264,16 +273,23 @@
 - Auto-scroll: follows new events when user is at bottom; shows "↓ New Events" button after scrolling up
 - Retains 200 entries, older ones fade out
 
+### 3.12 Engine & Telemetry Section (EngineTelemetryPanel)
+
+- Position: host-detail section between Model & Slot and Processes (section id="engine"); title key hostDetail.engine_status ("Engine & Telemetry"). Hidden entirely for llama.cpp hosts — llama.status / llama.telemetry are empty objects there — and for any host where the backend supplied no engine data (section v-if hasEngineData + panel-internal hasAny; an empty telemetry.gufo namespace does not unhide it)
+- basalt hosts (llama.status + llama.telemetry): engine state badge (loaded / loading / asleep / unloaded), engine version, uptime, load progress bar, native context + elastic KV ceiling, concurrency (serving / requested / running / queued / preempted / preemptions), live KV usage, capabilities (vision / structured output / API dialects), totals since start (requests / prompt tokens / reused cache / generated tokens + avg decode/read rates), best decode/prefill records, decode pauses (max gap + causes), conversation-cache stats, queue (table / waiting count / explicit "empty"), recent requests (capped)
+- gufo hosts (llama.telemetry.gufo): spec-decode counters (rounds / proposed / accepted), prefix-cache hit rate + queries/hits (hit rate only when queries > 0), KV usage %, queue (processing / deferred; explicit "empty" at zero depth), health counters (device_lost / preemptions), histogram-mean latencies (TTFT / ITL / E2E / queue delay), token totals (prompt / cached / predicted). The curated payload also carries largest context (n_tokens_max) and finished-by-reason counts (finished), which the current panel version does not render as separate blocks
+- Governing rule — per-block presence gating: every block renders only when its own data key is present; absent blocks are hidden, never zero-filled or fabricated
+
 ## 4. Component Inventory
 
 | Component | File | Responsibility | Key Props/Data |
 |---|---|---|---|
 | BrandBar | components/BrandBar.vue | Portal top bar | hosts_total, online_count |
-| HostCard | components/HostCard.vue | Portal host card | host snapshot summary |
+| HostCard | components/HostCard.vue | Portal host card (backend badge from backend_type; engine-named offline label) | host snapshot summary, backend_type |
 | TopBar | components/TopBar.vue | Detail top bar | host, model, stats (speed/MTP/context/GPU/memory/CPU), status, refresh control |
 | BarCard | components/BarCard.vue | Overview bar card (large number + bar + ticks + 60s trend + peak/val/avg) | title, value, unit, digits, level, barMax, spark[], sub, badge, foot, fmt, fmtCompact |
 | GaugeCard | components/GaugeCard.vue | Overview gauge card (threshold color bands + ticks + needle + 60s trend + peak/val/avg) | title, value, unit, level, sub, spark[], foot, zones, zoneColors |
-| LlamaStateCard | components/LlamaStateCard.vue | Current status card (phase/progress/speed/context/cache hits/ETA) | log.state, log.context, slots |
+| LlamaStateCard | components/LlamaStateCard.vue | Current status card (phase/progress/speed/context/cache hits/ETA; data-source badge Log Live/API/Fallback) | log.state, log.context, slots, backend_type |
 | GpuPanel | components/GpuPanel.vue | Single GPU panel | gpu object |
 | CpuPanel | components/CpuPanel.vue | CPU panel | cpu object |
 | MemPanel | components/MemPanel.vue | Memory panel | mem object |
@@ -282,11 +298,12 @@
 | LlamaProcessCard | components/LlamaProcessCard.vue | Process card | process, service |
 | TopProcessTable | components/TopProcessTable.vue | Top process table | rows, mode(cpu/mem) |
 | ModelInfoCard | components/ModelInfoCard.vue | Model info | model |
-| SlotTable | components/SlotTable.vue | Slot details | slot |
+| SlotTable | components/SlotTable.vue | Slot details (draft acceptance + speculative detail when present) | slot |
 | TrendChart | components/TrendChart.vue | General trend chart | series[], window |
 | EventFeed | components/EventFeed.vue | Event stream (task area right card, fill mode) | events[], fill |
+| EngineTelemetryPanel | components/EngineTelemetryPanel.vue | Engine & Telemetry section (basalt/gufo telemetry; per-block presence gating) | status, telemetry, modelStatus |
 
-(17 components total, this table is authoritative)
+(18 components total, this table is authoritative)
 
 ## 5. Interaction Specifications
 
@@ -318,6 +335,10 @@
 | llama offline | TopBar red badge "llama offline"; overview area speed card "—" grayed + "data as of HH:MM:SS" (sub row); GPU/system area normal (SSH still available) |
 | SSH disconnected | TopBar yellow badge "SSH disconnected"; GPU/system/process areas show "data unavailable (SSH disconnected)" placeholder (icon + text), retain last values grayed; real-time overview/generation task area normal (API data still available) |
 | Logs unavailable (SSH disconnected / unit name mismatch) | Real-time generation task card shows "logs unavailable, using API data" grayed; speed falls back to /slots diff with data source labeled API |
+| basalt/gufo live state | Synthesized from the API (no log dependency); data-source badge honestly labeled "API" (llamaState.source_api) |
+| Engine telemetry absent | Engine & Telemetry blocks hidden when their data key is absent — never 0 or placeholder; the whole section hides for llama.cpp hosts |
+| backend_type absent | No backend badge (portal HostCard and detail TopBar both gate on it) |
+| Queue state unknown | Queue block shown only when the API actually reported queue state (numeric depth or queue array); absent stays hidden |
 | Both disconnected | Full-page red banner "host unreachable", all areas as placeholders |
 | No GPU | GPU area shows "no NVIDIA GPU detected" |
 | Single GPU | GPU area single card fills entire row |

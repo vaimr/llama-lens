@@ -2,10 +2,11 @@
 
 | Item | Content |
 |---|---|
-| Document Version | v1.0 |
-| Date | 2026-08-28 |
+| Document Version | v1.1 |
+| Date | 2026-12-30 |
 | Status | Design Phase |
 | Upstream Document | 01-RequirementsDocument.md (requirements baseline) |
+| Revision note | v1.1: documents the multi-backend collection layer (basalt, gufo) as built |
 
 ## 1. Overall Architecture
 
@@ -125,6 +126,11 @@ hosts:
       port: 8080
       interval: 1.0         # /health + /slots polling interval (seconds)
       slow_interval: 30.0   # /props + /v1/models polling interval (seconds)
+      # backend: auto           # inference backend: auto | llamacpp | basalt | gufo
+                                # auto = probe /health service field for basalt, then
+                                # /v1/models owned_by for gufo (default auto); explicit/
+                                # legacy override — basalt/gufo servers should use the
+                                # basalt:/gufo: sections instead (examples below)
     ssh:
       host: ai.lan
       port: 22
@@ -140,6 +146,49 @@ hosts:
       catchup_sec: 30       # Seconds to catch up after reconnect
     systemd_unit: llama-server.service
     thresholds: {}          # Per-host override (optional, same structure as global)
+
+  # Rules: at most one of llama: / basalt: / gufo: per host (null counts as
+  # absent); basalt: and gufo: are normalized aliases of llama: (identical
+  # field schema) with backend forced by the section name — a backend key
+  # inside basalt:/gufo: is rejected.
+  # basalt host example:
+  # - id: bs
+  #   name: "Basalt host (bs.lan)"
+  #   basalt:
+  #     host: bs.lan
+  #     port: 8080
+  #     interval: 1.0         # /slots polling interval (seconds)
+  #     slow_interval: 30.0   # /props + /v1/models + /v1/status + /metrics (JSON) polling interval (seconds)
+  #   ssh:
+  #     host: bs.lan
+  #     user: root
+  #     password: ${AI_SSH_PASS}
+  #   process:
+  #     name: basalt          # process name (pgrep -x)
+  # gufo host example:
+  # - id: gufo1
+  #   name: "Gufo host (gufo.lan)"
+  #   gufo:
+  #     host: gufo.lan
+  #     port: 8080
+  #     interval: 1.0         # /slots polling interval (seconds)
+  #     slow_interval: 30.0   # /props + /v1/models + /metrics (Prometheus text) polling interval (seconds)
+  #   ssh:
+  #     host: gufo.lan
+  #     user: root
+  #     password: ${AI_SSH_PASS}
+  #   process:
+  #     name: gufo            # default on gufo hosts is already "gufo" (engine-derived),
+  #                           # may be omitted; containerized runtimes may rewrite the
+  #                           # process comm (e.g. ".gufo-wrapped") — when the process
+  #                           # is not found, use the comm seen in the host Top-CPU list
+  #   log:
+  #     source: file          # gufo writes log files (not systemd journal)
+  #     path: /var/log/gufo/*.log   # unrecognized lines are skipped harmlessly; live
+  #                           # task state is synthesized from the /slots API (log is
+  #                           # only a secondary source)
+  #     follow: true
+  #     catchup_sec: 30
 ```
 
 ### 3.3 Adding a New Host
@@ -196,6 +245,18 @@ on_poll(slot):
 - Task start event: is_processing false→true → record task_start (task ID, prompt token count)
 - Model change: /props.model_path changes → model_change event
 - Failure handling: request timeout 3s; 3 consecutive failures → online=false + llama_down event; recovery → llama_up event; retain last data during offline period
+
+Backend dialects: the poller takes a `dialect` parameter (`llamacpp` default | `gufo`) —
+gufo runs inside the same loop shape, only field semantics differ. gufo-specific
+normalization: context usage = prompt-only `n_prompt_tokens` + decoded tokens (top-level
+`n_decoded`, fallback `next_token[0].n_decoded`); the server-reported top-level
+`speculative` is preserved when the slot carries no `params` object; object-form `/props`
+`modalities` are normalized via `backend/pollers/_modality.py`; `/v1/models` extras enrich
+the model descriptor (`context_length` → `n_ctx` when `/props` did not report it,
+`architecture.input_modalities` → modalities); the slow cycle additionally performs a
+gufo-only `GET /metrics` (Prometheus text, read by the dependency-free
+`backend/pollers/_prom.py`) curated into `llama.telemetry.gufo` and pushed as
+`mtp_acceptance` history deltas.
 
 ### 4.2 SshPoller (2s)
 
@@ -330,6 +391,53 @@ Failure handling:
 - Line parse failure → skip and count (parse_error counter), does not affect other lines
 - llama-server restart (PID change) → reset state machine, reparse boot info
 
+### 4.5 Inference Backend Detection and Backend-Specific Polling
+
+llama-lens monitors three inference backends: llama.cpp, basalt, gufo. Backend resolution
+(`backend/monitor.py` `detect_backend_type`) is a two-stage probe:
+
+1. `GET {prefix}/health` — 2xx JSON with `"service": "basalt"` → **basalt** (llama.cpp's
+   `/health` has no such field).
+2. `GET {prefix}/v1/models` — `data[0].owned_by == "gufo"` → **gufo**.
+
+gufo's `/health` is identical to llama.cpp's (`"status":"ok"`), so a healthy `/health`
+alone must NOT conclude llamacpp — the definitive gufo marker is only in `/v1/models`.
+
+- A failed/inconclusive probe is not cached: the interim llama.cpp poller keeps running
+  and the monitor re-probes every `llama.slow_interval` until a definitive answer.
+- While detection is unresolved, `backend_type` reports the interim `"llamacpp"` (never null).
+- On a definitive answer the collection switches at runtime: basalt → hot-swap to
+  `BasaltPoller` (interim poller stopped, new poller task started); gufo → in-place
+  dialect flip via `LlamaPoller.set_dialect("gufo")`, so slot-diff speed baselines
+  survive the switch.
+
+`BasaltPoller` (`backend/pollers/basalt_api.py`) normalizes basalt slot fields into the
+existing per-host state contract (decoded-token count, `ctx_used`, computed `ctx_pct`,
+generation/prompt speeds) and does NOT call `/health` (detection is the monitor's job):
+
+| Endpoint | Frequency | Purpose |
+|---|---|---|
+| GET /slots | interval (1s) | Slot state + speed differentials; pushes ctx_used / mtp_acceptance to the ring |
+| GET /props | slow_interval (30s) | Model info, modalities, capabilities |
+| GET /v1/models | slow_interval (30s) | Extras: n_ctx / owned_by / input modalities |
+| GET /v1/status | slow_interval (30s) | Curated engine status → `llama.status` |
+| GET /metrics | slow_interval (30s) | Curated JSON telemetry → `llama.telemetry` (stored flat, no backend namespace) |
+
+Each slow endpoint is requested independently — one failure is isolated and logged, the
+other endpoints keep updating.
+
+Supporting modules:
+
+- `backend/pollers/_prom.py` — dependency-free Prometheus text exposition reader
+  (`parse` / `single` / `by_label` / `mean`) for gufo `GET /metrics` on the slow cycle;
+  broken lines are skipped without exceptions.
+- `backend/pollers/_url.py` — `base_url(host, port)` builds `http://host:port` (IPv6
+  literals bracketed); the pollers then prefix request URLs with the optional
+  `llama.path` (e.g. `path: v1/llama` → `{prefix}/slots`).
+- `backend/pollers/_modality.py` — normalizes object-form `/props` modalities and
+  list-form `architecture.input_modalities` into `{vision, video, audio}` (shared by
+  basalt/gufo).
+
 ## 5. Data Model
 
 ### 5.1 Snapshot (GET /api/hosts/{id}/overview response)
@@ -459,16 +567,49 @@ Failure handling:
 }
 ```
 
+Additive keys introduced by the multi-backend collection layer (all optional):
+
+- `llama.backend_type` — `llamacpp | basalt | gufo` (interim `"llamacpp"` while
+  auto-detection is unresolved); also present in `/api/health` host entries and portal
+  `/api/hosts` entries.
+- `llama.status` — curated basalt `/v1/status` snapshot (empty object on other backends).
+- `llama.telemetry` — basalt stores its curated `/metrics` JSON **flat** under
+  `llama.telemetry` (no backend namespace); gufo is namespaced as `llama.telemetry.gufo`
+  (curated gufo `/metrics` Prometheus text); empty object on llama.cpp hosts.
+- `llama.session_best_gen_tps` / `llama.session_best_prompt_tps` — running speed maxima
+  since monitor start (online samples only).
+- `stats` — cumulative backend stats: `requests`, `processed_tokens`, `generated_tokens`.
+- `push_interval` — WS push interval in effect (top-level).
+- `llama.log.synthesized` — `true` when the live task state was synthesized from the API
+  (gufo emits no log lines the existing grammars recognize).
+
+For llama.cpp hosts `llama.status` / `llama.telemetry` are empty objects — the existing
+payload shape is unchanged.
+
 ### 5.2 Ring Buffer
 
 - llama sequence (1s): gen_speed (tg_3s), prompt_speed, ctx_used (1s sample, API real-time value preferred / log fallback; task-end point written separately by LogPoller, authoritative value)
 - log sequence (per event): context.used (n_tokens, updated at task_end), mtp.acceptance (updated at task_end)
 - host sequence (2s): cpu, per_core[], load_1/load_5/load_15, mem_used, mem_buff_cache, swap_used, per-GPU util/mem/temp/power, disk rw, net rx/tx, process cpu
 - Implementation: collections.deque(maxlen=N) + ts array; history API slices by window and downsamples (take every kth point when point count > 600)
+- mtp_acceptance history series: basalt hosts — draft acceptance from the basalt /slots API (drafts_accepted / drafts_offered, pushed by BasaltPoller); gufo hosts — deltas of the cumulative spec-decode counters from /metrics (llamacpp:spec_decode_num_accepted_tokens_total / llamacpp:spec_decode_num_draft_tokens_total), a gap instead of a false zero when nothing was proposed
 
 ### 5.3 Events
 
 - deque(maxlen=200), {ts, level, type, msg}
+
+### 5.4 Additive Inference-Backend Keys
+
+| Key | Source endpoint | Meaning | Backend(s) |
+|---|---|---|---|
+| `llama.backend_type` | config (section name / `llama.backend`) or auto-detection (`/health` + `/v1/models` probe) | `llamacpp \| basalt \| gufo`; interim `"llamacpp"` while unresolved | all |
+| `llama.status` | `GET /v1/status` | Curated engine status: service/model/loaded, uptime, load, context ceilings, concurrency, vision/structured output, dialects | basalt |
+| `llama.telemetry.*` (flat) | `GET /metrics` (JSON) | Curated telemetry: totals + best records, live state (KV, queue), recent requests, decode gaps, conversation cache; bulky/SSH-duplicating sections stripped before storage | basalt |
+| `llama.telemetry.gufo` | `GET /metrics` (Prometheus text) | Curated telemetry: spec-decode counters, prefix-cache hit stats, KV usage, queue, largest context, device-loss/preemption counters, finished-by-reason, histogram-mean latencies (TTFT / ITL / E2E / queue), token totals | gufo |
+| `llama.session_best_gen_tps`, `llama.session_best_prompt_tps` | monitor (running maxima) | Best generation/prompt speed since monitor start | all |
+| `stats.requests`, `stats.processed_tokens`, `stats.generated_tokens` | /slots differentials (HostStats) | Cumulative request / prompt-processed / generated token totals | all |
+| `push_interval` | global config | WS push interval in effect | all |
+| `llama.log.synthesized` | /slots (API synthesis) | `true` when the live task state was synthesized from the API | gufo |
 
 ## 6. API Design
 
