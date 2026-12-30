@@ -40,7 +40,7 @@
 
 - [x] 7.1 Run the full backend suite and verify success: `python3 -m pytest backend/tests -q`
 - [x] 7.2 Start a local dashboard instance in the sandbox pointed at live gufo `faex:8080` and verify the checklist visually (backend badge gufo; model card shows vision capability and context 262 144; ctx grows with decoded tokens during background-sampled activity — activity sampling strictly via background tasks, never foreground blocking requests; speeds; acceptance series receives points; engine telemetry blocks render; live card tracks decoding/idle with `api` source badge); save screenshots into the change directory
-- [ ] 7.3 After the user deploys the new build on faex, re-run the same checklist on `http://faex:8000/` for `faex-qwen3.8-flash` (now gufo, with working SSH host metrics and the gufo file log configured) and record results as `openspec/changes/add-gufo-support/qa.md` mirroring the archived QA-record convention
+- [x] 7.3 After the user deploys the new build on faex, re-run the same checklist on `http://faex:8000/` for `faex-qwen3.8-flash` (now gufo, with working SSH host metrics and the gufo file log configured) and record results as `openspec/changes/add-gufo-support/qa.md` mirroring the archived QA-record convention
 - [x] 7.4 Land documentation: `CHANGELOG.md` entry; `docs/decisions.md` new D-entry (gufo dialect-in-poller, two-marker detection order, `/metrics`-sourced acceptance, API-synthesized live state, deferred log grammar); AGENTS.md updates (backend values, gufo gotchas: prompt-only `n_prompt_tokens`, per-task draft counters, unrecognized log format) — verify by review against this change's specs
 
 ## Workflow follow-up

@@ -48,27 +48,71 @@
 `qa-portal.png` · `qa-detail-hero.png` · `qa-detail-engine.png` · `qa-detail-slots.png`
 (this directory).
 
-## Automated checks (final state)
+## Automated checks (final state, after all follow-up commits)
 
-- `python3 -m pytest backend/tests -q` — **250 passed**.
-- `cd frontend && npm test` — **285 passed** (35 files).
-- `npm run check:locales` — **535 keys** en/ru/zh.
+- `python3 -m pytest backend/tests -q` — **253 passed**.
+- `cd frontend && npm test` — **291 passed** (36 files).
+- `npm run check:locales` — **538 keys** en/ru/zh.
 - `npm run build` — exit 0; `check:tokens` OK; `check:secrets` OK (4 dist files).
-- `npm run test:e2e` — green incl. new `gufo.spec.js` **6 passed**
-  (badge, slot acceptance 94.0 % + draft rounds, engine blocks, API badge,
-  trends header; fixture-only, live-captured payload shapes).
-- `npm run test:visual` — **41 passed** (9 new `detail-gufo-*` baselines across
-  all 9 themes; 32 pre-existing baselines unchanged and passing).
-- `npm run test:a11y` — **18 passed**.
+- `npx playwright test` (full suite: smoke/states/responsive/reducedMotion/
+  **gufo 6** / visual **41** incl. 9 `detail-gufo-*` baselines / a11y **18**) —
+  **99 passed**; engine-named strings and the parameterized process-panel title
+  keep fixture-rendered baselines byte-identical.
 
-## Phase 2 — deployed dashboard on faex (PENDING)
+## Phase 2 — deployed dashboard on faex (2026-12-30)
 
-Blocked on the user deploying the new build to `faex:8000`. Checklist (same as
-phase 1, for host `faex-qwen3.8-flash` with working SSH host metrics and the
-gufo file log configured): backend badge `gufo`; model card vision + context
-262 144; ctx growth with decoded tokens under load; speeds; acceptance series
-points; engine telemetry blocks; live card decoding/idle with `api` badge;
-no regressions for llama.cpp/basalt hosts on the deployed instance.
+### Environment
 
-Results will be appended here after deployment; only then archive the change
-(per the archived basalt-changes convention).
+- Deployed at `faex:8000` via docker compose: bind mounts for `config/hosts.yaml`,
+  `.env`, `.ssh` key, `/var/log/llamalens` logs and `./data`; `extra_hosts`
+  (`faex1` → host LAN address, `rtx` → LAN). Host access through `faex1` — the
+  bridge-network `host-gateway` path is firewalled. Deployment notes: bind-mounted
+  logs/data dirs must be `chown -R 10001` (image runs as non-root; documented in
+  `docker-compose.yml.example`; the tracked compose moved to
+  `docker-compose.yml.example` with the real file gitignored).
+- Host config: `gufo:` section, `ssh` via key, `log.source: file`
+  (`/var/log/gufo/*.log`), `systemd_unit: gufo@qwen38-xl.service` — the unit
+  running the inference container (`docker run` before; gufo binary name `gufo`).
+
+### Verified behaviors
+
+- `/api/health` / `/api/hosts`: `backend_type: "gufo"`, `llama_online: true`,
+  `ssh_ok: true`; portal card and detail header badges `gufo`; status `Online`
+  (`qa2-portal.png`, `qa2-detail-hero.png`).
+- Model card: `qwen3.8-flash-next`, context `262 144` (from `/v1/models
+  context_length`), `vision: true` from object-form `/props modalities`,
+  `owned_by: gufo`.
+- Context math: `ctx_used` 601 points in a 15-min window tracking live session
+  traffic (max 110 220 tokens; prompt-only `n_prompt_tokens` + decoded).
+- Speeds: `gen_speed` max **51.74 t/s**, `prompt_speed` max **734.69 t/s**;
+  hero cards `Source api`.
+- Acceptance series: `mtp_acceptance` 11 points at slow-cycle spacing,
+  **0.88–0.97** (cumulative `/metrics` counter deltas); gauge renders ~95.8%.
+- Engine telemetry blocks all present with live numbers: KV Cache, "Queue is
+  empty", Prefix Cache (queries 44 400 118 / hit rate 79.0%), Latency means
+  (TTFT/ITL/E2E/Queue), Health 0/0, Speculative Decoding (rounds/proposed/
+  accepted), Totals since start (`qa2-detail-engine.png`).
+- Live card: `phase: prompt_processing` + `n_decoded 763` mid-generation with
+  `log.synthesized: true`; `Live / updated 0s ago` (WebSocket stream verified:
+  consecutive snapshot frames on `/ws/hosts/faex-qwen3.8-flash`).
+- Service panel: `gufo@qwen38-xl.service` — `active (running)`, start timestamp,
+  CPU/memory from the unit cgroup.
+- No regressions: `rtx-qwen4-basalt` online with model and speeds; `rtx-qwen4`
+  shows "llama offline" wording (its llama.cpp server is genuinely down; the
+  engine-named badge fix applies to gufo hosts only).
+- Independent visual pass over the three screenshots: filled panels, no raw
+  i18n keys, no overlay/defects.
+
+### Phase 2 screenshots
+
+`qa2-portal.png` · `qa2-detail-hero.png` · `qa2-detail-engine.png`
+(this directory).
+
+### Post-deploy follow-up (process panel naming)
+
+The deployed build predates commit `796d194` (engine-named process panel), and
+the runtime config still pins `process.name: llama-server`, so the panel reads
+"llama-server process not found". After the next rebuild+deploy with the config
+line removed (gufo hosts now default to `gufo`) the panel title/badge read
+"gufo Process" — backend now exposes `host_metrics.process.name`; covered by
+`processCardName.test.js` and the parameterized en/ru/zh strings.
