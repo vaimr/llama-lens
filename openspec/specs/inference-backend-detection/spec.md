@@ -7,7 +7,7 @@ Defines how the dashboard determines which inference backend (llama.cpp or basal
 ## Requirements
 
 ### Requirement: Configurable backend type per host
-The system SHALL accept an optional `backend` setting with values `auto`, `llamacpp`, or `basalt` in each host's inference-server config section, defaulting to `auto`. Configuration files that omit the setting SHALL load successfully and behave as before. A host MAY instead declare a dedicated `basalt:` config section: a normalized alias of the inference-server section with the same fields and `backend` fixed to `basalt`. The `llama:` and `basalt:` sections SHALL be mutually exclusive.
+The system SHALL accept an optional `backend` value (`auto`, `llamacpp`, `basalt`, or `gufo`) in each host's inference-server config section, defaulting to `auto`, and SHALL load configs without the setting unchanged. A host MAY instead declare a dedicated `basalt:` or `gufo:` section aliasing that section with the backend fixed by the section name; an inner `backend` key SHALL be rejected. At most one of `llama:`, `basalt:`, `gufo:` may be configured per host.
 
 #### Scenario: Explicit backend configured
 - **WHEN** a host's config sets `backend: basalt`
@@ -21,33 +21,51 @@ The system SHALL accept an optional `backend` setting with values `auto`, `llama
 - **WHEN** a host defines a `basalt:` config section
 - **THEN** the host is polled with the basalt poller without a detection probe and the result is definitive
 
+#### Scenario: Gufo config section selects gufo dialect
+- **WHEN** a host defines a `gufo:` config section
+- **THEN** the host's backend type is gufo without a detection probe, the result is definitive, and the inference poller applies gufo-dialect normalization
+
 #### Scenario: Conflicting llama and basalt sections
 - **WHEN** a host defines both `llama:` and `basalt:` sections
 - **THEN** the configuration is rejected as an error
 
+#### Scenario: Conflicting gufo section
+- **WHEN** a host defines `gufo:` together with `llama:` or `basalt:`
+- **THEN** the configuration is rejected as an error
+
 ### Requirement: Auto-detection via /health service field
-When `backend` is `auto`, the system SHALL probe `/health` and classify a definitive 2xx JSON response containing `"service": "basalt"` as basalt; any other definitive response SHALL be classified as llama.cpp. Definitive results SHALL be cached for the poller lifetime. A failed probe (connection error, non-2xx, non-JSON) SHALL NOT be cached: the interim llama.cpp poller SHALL keep running and `/health` SHALL be re-probed every `llama.slow_interval` seconds until a definitive answer.
+When `backend` is `auto`, the system SHALL classify a definitive `/health` response carrying `"service": "basalt"` as basalt; otherwise it SHALL probe `/v1/models`, classifying `data[0].owned_by == "gufo"` as gufo and a successful probe without that marker as llama.cpp. `/health` alone SHALL NOT imply llama.cpp. Any failed probe SHALL NOT be cached: the interim llama.cpp poller keeps running and probes retry every `llama.slow_interval` seconds until definitive.
 
 #### Scenario: Basalt server detected
 - **WHEN** auto-detection probes a server whose `/health` returns a JSON object with `"service": "basalt"`
 - **THEN** the host's backend type is recorded as basalt and the basalt poller is used for subsequent cycles
 
+#### Scenario: Gufo server detected
+- **WHEN** auto-detection probes a server whose `/health` has no basalt marker and whose `/v1/models` first entry has `owned_by: "gufo"`
+- **THEN** the host's backend type is recorded as gufo and gufo-dialect polling is used for subsequent cycles
+
 #### Scenario: llama.cpp server detected
-- **WHEN** auto-detection probes a server whose `/health` response has no `service` field
+- **WHEN** auto-detection probes a server whose `/health` has no basalt marker and whose `/v1/models` first entry has an `owned_by` other than `gufo`
 - **THEN** the host's backend type is recorded as llamacpp
 
 #### Scenario: Health probe unavailable
-- **WHEN** the `/health` probe fails (connection error, non-2xx status, or non-JSON body) while `backend` is `auto`
+- **WHEN** inference probing fails entirely (connection error, non-2xx status, or non-JSON body) while `backend` is `auto`
 - **THEN** the failure is not cached, the host keeps the interim llama.cpp poller, and the existing consecutive-failure offline rule still applies
 
+#### Scenario: Model-list probe inconclusive
+- **WHEN** the `/health` probe succeeds without a basalt marker but the `/v1/models` probe fails while `backend` is `auto`
+- **THEN** the backend type is NOT concluded as llamacpp, the interim llama.cpp poller keeps running, and the probes are retried every `llama.slow_interval` seconds
+- **WHEN** a retry returns `owned_by: "gufo"`
+- **THEN** the host switches to gufo-dialect polling and caches the gufo result for the poller lifetime
+
 #### Scenario: Probe failure retried until definitive
-- **WHEN** the initial `/health` probe fails while `backend` is `auto`
-- **THEN** the host runs the interim llama.cpp poller (payloads report the interim `llamacpp` backend type) and re-probes `/health` every `llama.slow_interval` seconds
-- **WHEN** a re-probe returns a basalt `/health` response
-- **THEN** the host switches to the basalt poller and caches the basalt result for the poller lifetime
+- **WHEN** the initial probes fail while `backend` is `auto`
+- **THEN** the host runs the interim llama.cpp poller (payloads report the interim `llamacpp` backend type) and re-probes every `llama.slow_interval` seconds
+- **WHEN** a re-probe returns a definitive basalt or gufo marker
+- **THEN** the host switches to the corresponding poller or dialect and caches the result for the poller lifetime
 
 ### Requirement: Backend type exposed in API payloads
-The system SHALL include the resolved backend type in the per-host health payload (`/api/health`), the host overview snapshot served over REST and WebSocket, and each host entry of the portal summary (`/api/hosts`).
+The system SHALL include the resolved backend type — one of `llamacpp`, `basalt`, or `gufo` — in the per-host health payload (`/api/health`), the host overview snapshot served over REST and WebSocket, and each host entry of the portal summary (`/api/hosts`).
 
 #### Scenario: Overview exposes backend type
 - **WHEN** a client requests `/api/hosts/{id}/overview` or receives a WebSocket snapshot for a basalt host
@@ -60,3 +78,7 @@ The system SHALL include the resolved backend type in the per-host health payloa
 #### Scenario: Health endpoint exposes backend type
 - **WHEN** a client requests `/api/health`
 - **THEN** each host's entry includes its backend type alongside the online flag
+
+#### Scenario: Gufo host payloads identify gufo
+- **WHEN** a client requests the health, portal, or overview payload for a gufo host
+- **THEN** the backend type reads `gufo`
